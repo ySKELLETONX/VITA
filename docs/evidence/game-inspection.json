@@ -1,0 +1,426 @@
+{
+  "schema_version": 1,
+  "authenticity": "unverified",
+  "runtime": "not_tested",
+  "target_family": "Scarlett",
+  "native_pc_supported": false,
+  "classification": {
+    "basis": "manifest_inference",
+    "evidence": [
+      {
+        "manifest": "MicrosoftGame.Config",
+        "declared_family": "Scarlett"
+      }
+    ]
+  },
+  "inventory_scope": "root_only",
+  "root_inventory": [
+    {
+      "name": "amd_fidelityfx_loader_xbox.dll",
+      "kind": "file",
+      "size": 13312
+    },
+    {
+      "name": "amd_fidelityfx_upscaler_xbox.dll",
+      "kind": "file",
+      "size": 786432
+    },
+    {
+      "name": "anim.rpf",
+      "kind": "file",
+      "size": 4407626384
+    },
+    {
+      "name": "appdata0.rpf",
+      "kind": "file",
+      "size": 8880
+    },
+    {
+      "name": "appxmanifest.xml",
+      "kind": "file",
+      "size": 3394
+    },
+    {
+      "name": "audio.rpf",
+      "kind": "file",
+      "size": 28543454672
+    },
+    {
+      "name": "Bink2Scarlett.dll",
+      "kind": "file",
+      "size": 255488
+    },
+    {
+      "name": "Catalog000.bin",
+      "kind": "file",
+      "size": 815104
+    },
+    {
+      "name": "common.rpf",
+      "kind": "file",
+      "size": 6642192
+    },
+    {
+      "name": "concrt140.dll",
+      "kind": "file",
+      "size": 298992
+    },
+    {
+      "name": "data",
+      "kind": "directory",
+      "size": null
+    },
+    {
+      "name": "data.rpf",
+      "kind": "file",
+      "size": 481544304
+    },
+    {
+      "name": "game_scarlett_master.exe",
+      "kind": "file",
+      "size": 120181760
+    },
+    {
+      "name": "gameos.xvd",
+      "kind": "file",
+      "size": 348069888
+    },
+    {
+      "name": "layout_3202719e-b4b4-421c-9f8f-70d1c4a7d60b_xs.xml",
+      "kind": "file",
+      "size": 13698
+    },
+    {
+      "name": "levels.rpf",
+      "kind": "file",
+      "size": 76155065056
+    },
+    {
+      "name": "libHttpClient.GDK.dll",
+      "kind": "file",
+      "size": 975856
+    },
+    {
+      "name": "microsoft_gameconfig.bin",
+      "kind": "file",
+      "size": 8192
+    },
+    {
+      "name": "MicrosoftGame.Config",
+      "kind": "file",
+      "size": 2542
+    },
+    {
+      "name": "movies.rpf",
+      "kind": "file",
+      "size": 8832481776
+    },
+    {
+      "name": "msvcp140.dll",
+      "kind": "file",
+      "size": 565232
+    },
+    {
+      "name": "msvcp140_1.dll",
+      "kind": "file",
+      "size": 26104
+    },
+    {
+      "name": "msvcp140_2.dll",
+      "kind": "file",
+      "size": 187888
+    },
+    {
+      "name": "msvcp140_atomic_wait.dll",
+      "kind": "file",
+      "size": 57312
+    },
+    {
+      "name": "msvcp140_codecvt_ids.dll",
+      "kind": "file",
+      "size": 22008
+    },
+    {
+      "name": "navmeshes.rpf",
+      "kind": "file",
+      "size": 6707512496
+    },
+    {
+      "name": "pack",
+      "kind": "directory",
+      "size": null
+    },
+    {
+      "name": "packs.rpf",
+      "kind": "file",
+      "size": 4798213264
+    },
+    {
+      "name": "resources.pri",
+      "kind": "file",
+      "size": 1152
+    },
+    {
+      "name": "script.rpf",
+      "kind": "file",
+      "size": 4358960
+    },
+    {
+      "name": "shaders.rpf",
+      "kind": "file",
+      "size": 411695600
+    },
+    {
+      "name": "textures.rpf",
+      "kind": "file",
+      "size": 192585024
+    },
+    {
+      "name": "Update.alignmentchunk",
+      "kind": "file",
+      "size": 1
+    },
+    {
+      "name": "vccorlib140.dll",
+      "kind": "file",
+      "size": 336888
+    },
+    {
+      "name": "vcomp140.dll",
+      "kind": "file",
+      "size": 72176
+    },
+    {
+      "name": "vcruntime140.dll",
+      "kind": "file",
+      "size": 97776
+    },
+    {
+      "name": "vcruntime140_1.dll",
+      "kind": "file",
+      "size": 37848
+    },
+    {
+      "name": "XboxBvhBuilder.dll",
+      "kind": "file",
+      "size": 884224
+    },
+    {
+      "name": "xbs_logo_150.png",
+      "kind": "file",
+      "size": 54536
+    },
+    {
+      "name": "xbs_logo_44.png",
+      "kind": "file",
+      "size": 7102
+    },
+    {
+      "name": "xbs_logo_480.png",
+      "kind": "file",
+      "size": 404663
+    },
+    {
+      "name": "xbs_logo_store.png",
+      "kind": "file",
+      "size": 29356
+    },
+    {
+      "name": "xbs_splash.png",
+      "kind": "file",
+      "size": 2507194
+    },
+    {
+      "name": "XCurl.dll",
+      "kind": "file",
+      "size": 199152
+    }
+  ],
+  "manifests": [
+    {
+      "name": "appxmanifest.xml",
+      "status": "parsed",
+      "sha256": "662a05d05f8449b94b2ffc052f2a9ad2c090b3708d5a274fc9b2db0e14b03a34",
+      "executable_names": [
+        "game_scarlett_master.exe"
+      ],
+      "main_names": [],
+      "target_device_families": [
+        "Windows.Universal"
+      ]
+    },
+    {
+      "name": "MicrosoftGame.Config",
+      "status": "parsed",
+      "sha256": "d0d5e4777460045916046619cd0fd433aa251d4a74f4d91e83987588f907f80c",
+      "executable_names": [
+        "game_scarlett_master.exe"
+      ],
+      "main_names": [],
+      "target_device_families": [
+        "Scarlett"
+      ]
+    }
+  ],
+  "main_executable": {
+    "declared_name": "game_scarlett_master.exe",
+    "status": "inspected",
+    "size": 120181760,
+    "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
+    "pe": {
+      "status": "parsed",
+      "machine": 34404,
+      "machine_name": "AMD64",
+      "format": "PE32+",
+      "number_of_sections": 10,
+      "sections": [
+        {
+          "name": ".text",
+          "virtual_size": 99875174,
+          "virtual_address": 4096,
+          "raw_size": 99875328,
+          "raw_offset": 1024
+        },
+        {
+          "name": ".rdata",
+          "virtual_size": 9047052,
+          "virtual_address": 99880960,
+          "raw_size": 9047552,
+          "raw_offset": 99876352
+        },
+        {
+          "name": ".data",
+          "virtual_size": 71222168,
+          "virtual_address": 108929024,
+          "raw_size": 6434304,
+          "raw_offset": 108923904
+        },
+        {
+          "name": ".pdata",
+          "virtual_size": 3591084,
+          "virtual_address": 180154368,
+          "raw_size": 3591168,
+          "raw_offset": 115358208
+        },
+        {
+          "name": ".retplne",
+          "virtual_size": 228,
+          "virtual_address": 183746560,
+          "raw_size": 512,
+          "raw_offset": 118949376
+        },
+        {
+          "name": ".tls",
+          "virtual_size": 5249,
+          "virtual_address": 183750656,
+          "raw_size": 5632,
+          "raw_offset": 118949888
+        },
+        {
+          "name": ".voltbl",
+          "virtual_size": 1828,
+          "virtual_address": 183758848,
+          "raw_size": 2048,
+          "raw_offset": 118955520
+        },
+        {
+          "name": ".xbld",
+          "virtual_size": 1721,
+          "virtual_address": 183762944,
+          "raw_size": 2048,
+          "raw_offset": 118957568
+        },
+        {
+          "name": ".reloc",
+          "virtual_size": 1221456,
+          "virtual_address": 183767040,
+          "raw_size": 1221632,
+          "raw_offset": 118959616
+        },
+        {
+          "name": ".xbld",
+          "virtual_size": 220,
+          "virtual_address": 184991744,
+          "raw_size": 512,
+          "raw_offset": 120181248
+        }
+      ],
+      "subsystem": 2,
+      "subsystem_name": "WINDOWS_GUI"
+    }
+  },
+  "rpf_headers": [
+    {
+      "name": "anim.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "3946505260460000003c0000902a0000"
+    },
+    {
+      "name": "appdata0.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "39465052600300004003000040000000"
+    },
+    {
+      "name": "audio.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "3946505250130000b00f0000d00d0000"
+    },
+    {
+      "name": "common.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "394650528095000020850000103a0000"
+    },
+    {
+      "name": "data.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "394650526010010010f5000070580000"
+    },
+    {
+      "name": "levels.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "3946505270b00100405f0100e0d20100"
+    },
+    {
+      "name": "movies.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "39465052c06a0000a0560000f0490000"
+    },
+    {
+      "name": "navmeshes.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "39465052800700007006000080040000"
+    },
+    {
+      "name": "packs.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "3946505250450000403f0000901c0000"
+    },
+    {
+      "name": "script.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "39465052600200004002000080000000"
+    },
+    {
+      "name": "shaders.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "394650524086000020860000a0000000"
+    },
+    {
+      "name": "textures.rpf",
+      "status": "read",
+      "byte_count": 16,
+      "first_16_bytes_hex": "3946505290070000c006000020020000"
+    }
+  ]
+}

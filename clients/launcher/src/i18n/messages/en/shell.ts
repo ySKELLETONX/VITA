@@ -1,0 +1,91 @@
+// The shell: sidebar, job card, window controls, launcher update notice (src/components, src/features/shared/launcher-update.tsx).
+export default {
+  /** The hidden look that seven clicks on the logo unlock. */
+  unlocked: "A new look is unlocked. Find it in Settings, under Appearance.",
+  /** The toasts' region, for screen readers. */
+  notifications: "Notifications",
+  nav: {
+    label: "Pages",
+    servers: "Servers",
+    library: "Library",
+    settings: "Settings",
+  },
+  search: "Search library",
+  list: {
+    label: "Projects",
+    loadFailed: "The project list could not load.",
+    noMatch: "No project matches “{query}”.",
+    noneForCard: "No projects for this card yet.",
+    clearSearch: "Clear search",
+    showAllCards: "Show all cards",
+    import: "Import a repo or build",
+    sections: {
+      favorites: "Favourites",
+      custom: "Your repos",
+      installed: "Installed",
+      all: "All projects",
+    },
+  },
+  filter: {
+    button: "Filter and sort",
+    buttonOn: { one: "Filter and sort, {count} on", other: "Filter and sort, {count} on" },
+    showTakenDown: "Show taken-down projects",
+    sort: "Sort",
+    tier: "Tier",
+    tiers: {
+      all: "All",
+      tracked: "Tracked",
+      watchlist: "Watchlist",
+    },
+    cards: "Graphics cards",
+    allCards: "All",
+    advanced: "Advanced: by PC spec",
+    reset: "Reset filters",
+    specHint: "Builds are judged against these numbers. Leave a box empty to use what the launcher found.",
+    ram: "System memory (GB)",
+    vram: "Video memory (GB)",
+  },
+  /** The second line of a project's row in the sidebar. */
+  row: {
+    takenDown: "Taken down · open on VIPortLive",
+    keptCopy: "Taken down · installed copy kept",
+    update: "Update available",
+    imported: "Imported build",
+    installedByLink: "Installed · added by link",
+    byLink: "Added by link",
+    notMeasured: "Not measured yet",
+    verified: "Verified",
+  },
+  /** Several projects at once: the selection, its queue and "Update all". */
+  bulk: {
+    updateAll: "Update all ({count})",
+    toolbar: "Selected projects",
+    picked: { one: "{count} selected", other: "{count} selected" },
+    clear: "Clear selection",
+    pick: "Select",
+    unpick: "Unselect",
+    action: { update: "Update", warm: "Warm up shaders", uninstall: "Uninstall" },
+    running: { update: "Updating {at} of {total}", warm: "Warming up {at} of {total}", uninstall: "Uninstalling {at} of {total}" },
+    finished: "Finished: {done} of {total}",
+    failed: "{name}: failed, see its log",
+    stopRest: "Stop the ones still waiting",
+  },
+  job: {
+    log: "Build log",
+    dismiss: "Dismiss",
+  },
+  window: {
+    minimise: "Minimise",
+    maximise: "Maximise",
+    restore: "Restore",
+  },
+  /** A new release of VITA Launcher itself. */
+  update: {
+    out: "VITA Launcher {tag} is out",
+    outHint: "Update now, or later from the sidebar.",
+    notes: "Notes",
+    downloading: "Downloading {tag}",
+    ready: "{tag} is ready",
+    restart: "Restart now",
+  },
+} as const

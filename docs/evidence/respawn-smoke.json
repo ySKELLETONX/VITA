@@ -1,0 +1,88 @@
+{
+  "diagnostic_only": true,
+  "game_adapter": "not_implemented",
+  "distinct_player_ids": 3,
+  "server": {
+    "project": "VITA",
+    "protocol": 4,
+    "tick_hz": 20,
+    "players": 3,
+    "rooms": 2,
+    "storage": "memory",
+    "game_adapter": "not_implemented",
+    "network": {
+      "rooms": true,
+      "per_connection_ids": true,
+      "join_leave_events": true,
+      "ready_handshake": true,
+      "ready_timeout_ms": 300000,
+      "respawn": "server_authoritative_simulation",
+      "position_authority": "server_simulation_2d",
+      "session_resume": false
+    },
+    "game": {
+      "adapter": "not_implemented",
+      "entity_sync": false,
+      "engine_respawn": false,
+      "engine_observed_ready": false,
+      "airport_engine_coordinates_verified": false
+    }
+  },
+  "clients": [
+    {
+      "name": "Alice",
+      "exit_code": 0,
+      "summary": {
+        "departures": {},
+        "diagnostic_only": true,
+        "distinct_player_ids": 2,
+        "duration_reached": true,
+        "engine_observed_ready": false,
+        "engine_respawn_verified": false,
+        "game_adapter": "not_implemented",
+        "max_peers": 2,
+        "peer_respawns_observed": 1,
+        "ready_sent": true,
+        "respawn_confirmed": true
+      }
+    },
+    {
+      "name": "Bob",
+      "exit_code": 0,
+      "summary": {
+        "departures": {
+          "quit": 1
+        },
+        "diagnostic_only": true,
+        "distinct_player_ids": 2,
+        "duration_reached": true,
+        "engine_observed_ready": false,
+        "engine_respawn_verified": false,
+        "game_adapter": "not_implemented",
+        "max_peers": 2,
+        "peer_respawns_observed": 1,
+        "ready_sent": true,
+        "respawn_confirmed": true
+      }
+    },
+    {
+      "name": "Carol",
+      "exit_code": 0,
+      "summary": {
+        "departures": {},
+        "diagnostic_only": true,
+        "distinct_player_ids": 1,
+        "duration_reached": true,
+        "engine_observed_ready": false,
+        "engine_respawn_verified": false,
+        "game_adapter": "not_implemented",
+        "max_peers": 1,
+        "peer_respawns_observed": 0,
+        "ready_sent": true,
+        "respawn_confirmed": false
+      }
+    }
+  ],
+  "players_after_disconnect": 0,
+  "rooms_after_disconnect": 0
+}

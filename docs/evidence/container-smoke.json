@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-27",
+  "server_platform": "linux-container",
+  "client_platform": "windows",
+  "transport": "websocket",
+  "storage": "postgres",
+  "peers": 2,
+  "both_clients_saw_both_players": true,
+  "sigterm_delivered_shutdown_to_both": true,
+  "sessions_persisted": 2,
+  "sessions_finalized": 2,
+  "final_positions_recorded": true,
+  "gta_runtime_executed": false
+}

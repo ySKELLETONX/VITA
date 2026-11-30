@@ -1,0 +1,39 @@
+# GitHub only reads workflows from the repository root: clients/launcher/.github is inert here.
+name: VITA Launcher
+
+on:
+  push:
+    branches: [main, master]
+    paths: ['clients/launcher/**', '.github/workflows/launcher.yml']
+  pull_request:
+    paths: ['clients/launcher/**', '.github/workflows/launcher.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launcher-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: clients/launcher
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: clients/launcher/pnpm-lock.yaml
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+        shell: bash
+      # Install, types, translations, UI tests, UI build, rustfmt, clippy and Rust tests.
+      - run: node scripts/ci.mjs --keep-going

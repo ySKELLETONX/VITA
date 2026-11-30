@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Справочник по API C# VITA и нативам сборки e95020b2 с выведенными типами и подтверждениями.">
+  <title>Справочник нативов · VITA Docs</title>
+  <link rel="alternate" hreflang="pt-BR" href="./natives.html">
+  <link rel="alternate" hreflang="en" href="./natives.en.html">
+  <link rel="alternate" hreflang="ru" href="./natives.ru.html">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./natives-data.js"></script>
+  <script defer src="./natives-names.js"></script>
+  <script defer src="./natives-info.js"></script>
+  <script defer src="./natives.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#" onclick="document.getElementById('conteudo').focus();return false">Перейти к содержанию</a>
+  <header class="site-header">
+    <div class="header-start">
+      <button class="icon-button mobile-menu" id="menu-toggle" type="button" aria-label="Открыть навигацию" aria-expanded="false" aria-controls="sidebar">
+        <span></span><span></span><span></span>
+      </button>
+      <a class="brand" href="./ru.html" aria-label="VITA Docs, главная">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span class="brand-name">VITA <strong>Docs</strong></span>
+      </a>
+      <span class="header-divider" aria-hidden="true"></span>
+      <nav class="header-nav"><a href="./ru.html">Руководство C#</a><a href="./natives.ru.html" aria-current="page">Нативы</a></nav>
+    </div>
+    <div class="header-end">
+      <nav class="lang-switch" aria-label="Язык">
+        <a href="./natives.html" hreflang="pt-BR" lang="pt-BR" title="Português" aria-label="Português">PT</a>
+        <a href="./natives.en.html" hreflang="en" lang="en" title="English" aria-label="English">EN</a>
+        <a href="./natives.ru.html" hreflang="ru" lang="ru" title="Русский" aria-label="Русский" aria-current="page">RU</a>
+      </nav>
+      <button class="icon-button theme-button" id="theme-toggle" type="button" aria-label="Сменить тему" title="Сменить тему">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/><path d="M17.5 2.5v4m-2-2h4"/></svg>
+      </button>
+    </div>
+  </header>
+  <div class="page-shell native-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Навигация по справочнику">
+      <div class="sidebar-inner">
+        <div class="sidebar-search">
+          <label for="native-search">Поиск</label>
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+            <input id="native-search" type="search" placeholder="Имя, хеш или RVA" autocomplete="off" spellcheck="false" aria-controls="native-list">
+            <kbd>/</kbd>
+          </div>
+        </div>
+        <nav class="side-nav native-nav" id="native-nav" aria-label="Группы"></nav>
+      </div>
+    </aside>
+    <main id="conteudo" class="main-content" tabindex="-1">
+      <noscript><p class="note">Для этой страницы нужен JavaScript.</p></noscript>
+      <section class="intro native-intro" id="native-intro">
+        <div class="eyebrow"><span class="eyebrow-line"></span> СПРАВОЧНИК</div>
+        <h1>Справочник<br><em>нативов</em></h1>
+        <p class="lead">Методы C# VITA и нативы, найденные в исполняемом файле поддерживаемой сборки. Фильтруйте список или ищите по имени, хешу или RVA.</p>
+        <div class="info-grid native-stats">
+          <div><span class="info-label">МЕТОДЫ И СВОЙСТВА C#</span><strong id="native-api"></strong></div>
+          <div><span class="info-label">НАТИВОВ В СБОРКЕ</span><strong id="native-total"></strong></div>
+          <div><span class="info-label">С ВЕРОЯТНЫМ ИМЕНЕМ</span><strong id="native-known"></strong></div>
+        </div>
+        <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>У большинства нет имени</strong><p>Имена с пометкой «стороннее имя» взяты из <a href="https://github.com/modpapi/scripthook-vi">ScriptHook VI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>): хеш и RVA сверены с этой сборкой, формат изменён, достоверность указана по источнику; VITA не подтверждал их назначение. Ни один хеш не совпал с публичными базами GTA V и RDR2, проверенными 29.11.2026. Аргументы и возврат выведены из кода каждого обработчика без его запуска. Группы — блоки соседних адресов, а не исходные пространства имён.</p></div></div>
+      </section>
+      <section id="native-main">
+        <div class="native-filters">
+          <label>Подтверждение <select id="f-evidence"><option value="">Все</option><option value="named">Только с именем</option><option value="live">Выполнено из C#</option><option value="run">Натив выполнен в игре</option><option value="static">Только статический анализ</option><option value="third">Стороннее имя</option><option value="infer">Типы выведены, без имени</option><option value="sim">Проверено с имитацией движка</option></select></label>
+          <label>Возврат <select id="f-return"><option value="">Все</option><option value="n">не обнаружен</option><option value="i">int32</option><option value="b">bool</option><option value="f">float</option><option value="q">64 бита</option><option value="x">16 байт</option></select></label>
+          <label>Параметр <select id="f-param"><option value="">Все</option><option value="P">пед</option><option value="V">транспорт</option><option value="EDF">CEntity, CDynamicEntity или fwEntity</option><option value="O">объект</option><option value="UR">другая ссылка</option><option value="v">Vector3</option><option value="x">неоднозначные 16 байт</option><option value="i">int32</option><option value="b">bool</option><option value="f">float</option><option value="q">64 бита</option></select></label>
+          <label class="native-check"><input id="f-callable" type="checkbox"> Только то, что может передать CallNativeAsync</label>
+        </div>
+        <p class="native-count" id="native-count" aria-live="polite"></p>
+        <div class="native-list" id="native-list"></div>
+        <button class="native-more" id="native-more" type="button" hidden>Показать ещё</button>
+      </section>
+      <article class="native-detail" id="native-detail" hidden></article>
+      <footer class="page-footer"><span>VITA Docs · локальная документация прототипа</span><span>Создано статическим анализом сборки e95020b2</span></footer>
+    </main>
+  </div>
+  <div class="mobile-backdrop" id="mobile-backdrop" hidden></div>
+</body>
+</html>

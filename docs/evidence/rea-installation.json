@@ -1,0 +1,121 @@
+{
+  "evidence_id": "ev_2a2614b4c12d5b15219781abf0b3f1dc3199664d48debfaa129430ffe724cb04",
+  "subject": {
+    "name": "GTA",
+    "digest": {
+      "sha256": "6ee7f5cbed6666e972747dff6c9c4416d8954011c02f6aad5dea8df2fdb9cca0"
+    },
+    "local_path": "E:\\GTA\\GTA",
+    "format": "directory",
+    "architecture": null
+  },
+  "provider": {
+    "id": "rea-analysis-view",
+    "name": "REA analysis view projection",
+    "version": "1"
+  },
+  "analysis_profile": null,
+  "predicate_type": "rea.analysis-view",
+  "operation": "inspect_analysis_view",
+  "parameters": {
+    "parent_evidence_id": "ev_2a93fbabf9ef3679cf3318224f8e1f23ceb65e1491e99a6652d84ecd01d00aed",
+    "view": {
+      "kind": "summary"
+    }
+  },
+  "raw_result": null,
+  "normalized_result": {
+    "kind": "summary",
+    "view": {
+      "kind": "summary"
+    },
+    "parent_evidence_id": "ev_2a93fbabf9ef3679cf3318224f8e1f23ceb65e1491e99a6652d84ecd01d00aed",
+    "parent_operation": "inspect_desktop_application",
+    "parent_digest": "2a93fbabf9ef3679cf3318224f8e1f23ceb65e1491e99a6652d84ecd01d00aed",
+    "view_digest": "114fa1c92ef0b585c1894cb728577791c25e79fb9a03b5cc9a56b690e8b3225d",
+    "artifact": {
+      "path": "E:\\GTA\\GTA",
+      "sha256": "6ee7f5cbed6666e972747dff6c9c4416d8954011c02f6aad5dea8df2fdb9cca0"
+    },
+    "coverage": {
+      "status": "complete-within-view",
+      "examined": 150,
+      "total": 150,
+      "next_offset": null,
+      "exhausted": true
+    },
+    "limitations": [
+      "Runtime candidates and component markers do not establish loaded code, execution, or build correspondence.",
+      "The directory SHA-256 commits only to retained paths, omission kinds, available filesystem metadata and read-range digests, not to every file's contents. Unread bytes are unknown.",
+      "Special-entry payloads are not read. Their paths and kinds are retained; other special-entry metadata is unavailable in this report.",
+      "Child symlinks are not followed. Executable section-embedded PCKs without a trailer and encrypted contents remain unexamined.",
+      "This is a sequence of stable entry observations, not an atomic snapshot of the entire directory.",
+      "Unity reference decoding stops after a witness in each Data/Managed directory; other assemblies' references are unexamined. Header facts remain per-file."
+    ],
+    "unknowns": [
+      "Runtime behavior and unread bytes remain unknown."
+    ],
+    "summary": {
+      "root": {
+        "path": "E:\\GTA\\GTA",
+        "canonical_path": "E:\\GTA\\GTA",
+        "namespace_id": "dsr_54b6453277e6b62f742f3f0c1aad3eeda3e27e5784b20764d46c3d83d1cdb094",
+        "identity": {
+          "device": "1791578009",
+          "inode": "12666373951981463"
+        },
+        "snapshot_sha256": "6ee7f5cbed6666e972747dff6c9c4416d8954011c02f6aad5dea8df2fdb9cca0",
+        "identity_scope": "examined-metadata-and-read-ranges"
+      },
+      "source_coverage": {
+        "status": "complete-within-scan",
+        "entries_examined": 150,
+        "files_probed": 17,
+        "bytes_read": 5780,
+        "symlinks_not_followed": 0,
+        "special_entries_omitted": 0,
+        "limits": {
+          "max_entries": 256,
+          "max_probe_bytes": 4194304
+        }
+      },
+      "available_counts": {
+        "files": 150,
+        "omissions": 0,
+        "candidates": 0,
+        "components": 0,
+        "next_probes": 0
+      },
+      "probe_issues": {
+        "file_count": 0,
+        "issue_count": 0,
+        "preview": [],
+        "preview_truncated": false
+      },
+      "candidates": [],
+      "components": [],
+      "next_probe_groups": []
+    }
+  },
+  "confidence": "derived",
+  "authority": "shipped-artifact",
+  "environment": null,
+  "limitations": [
+    "Runtime candidates and component markers do not establish loaded code, execution, or build correspondence.",
+    "The directory SHA-256 commits only to retained paths, omission kinds, available filesystem metadata and read-range digests, not to every file's contents. Unread bytes are unknown.",
+    "Special-entry payloads are not read. Their paths and kinds are retained; other special-entry metadata is unavailable in this report.",
+    "Child symlinks are not followed. Executable section-embedded PCKs without a trailer and encrypted contents remain unexamined.",
+    "This is a sequence of stable entry observations, not an atomic snapshot of the entire directory.",
+    "Unity reference decoding stops after a witness in each Data/Managed directory; other assemblies' references are unexamined. Header facts remain per-file."
+  ],
+  "relationship_coverage": null,
+  "locations": [
+    {
+      "kind": "artifact-path",
+      "path": "E:\\GTA\\GTA"
+    }
+  ],
+  "evidence_links": [
+    "ev_2a93fbabf9ef3679cf3318224f8e1f23ceb65e1491e99a6652d84ecd01d00aed"
+  ]
+}

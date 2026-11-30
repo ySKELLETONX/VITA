@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Руководство по геймодам C# для сервера VITA: постоянный API, игровые команды протокола v7, хранилище, Runner на событие, ограничения и проверка.">
+  <title>Разработка геймодов на C# · VITA Docs</title>
+  <link rel="alternate" hreflang="pt-BR" href="./index.html">
+  <link rel="alternate" hreflang="en" href="./en.html">
+  <link rel="alternate" hreflang="ru" href="./ru.html">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo">Перейти к содержанию</a>
+  <header class="site-header">
+    <div class="header-start">
+      <button class="icon-button mobile-menu" id="menu-toggle" type="button" aria-label="Открыть навигацию" aria-expanded="false" aria-controls="sidebar">
+        <span></span><span></span><span></span>
+      </button>
+      <a class="brand" href="./ru.html" aria-label="VITA Docs, главная">
+        <span class="brand-mark" aria-hidden="true">V</span>
+        <span class="brand-name">VITA <strong>Docs</strong></span>
+      </a>
+      <span class="header-divider" aria-hidden="true"></span>
+      <nav class="header-nav"><a href="./ru.html" aria-current="page">Руководство C#</a><a href="./natives.ru.html">Нативы</a></nav>
+    </div>
+    <div class="header-end">
+      <span class="header-badge">Сервер C++ · .NET 8</span>
+      <nav class="lang-switch" aria-label="Язык">
+        <a href="./index.html" hreflang="pt-BR" lang="pt-BR" title="Português" aria-label="Português">PT</a>
+        <a href="./en.html" hreflang="en" lang="en" title="English" aria-label="English">EN</a>
+        <a href="./ru.html" hreflang="ru" lang="ru" title="Русский" aria-label="Русский" aria-current="page">RU</a>
+      </nav>
+      <button class="icon-button theme-button" id="theme-toggle" type="button" aria-label="Сменить тему" title="Сменить тему">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/><path d="M17.5 2.5v4m-2-2h4"/></svg>
+      </button>
+      <a class="header-repo" href="../../gamemodes/csharp/Host/Api.cs">API C# <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <div class="page-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Навигация по документации">
+      <div class="sidebar-inner">
+        <div class="sidebar-search">
+          <label for="doc-search">Поиск по странице</label>
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+            <input id="doc-search" type="search" placeholder="Поиск" autocomplete="off" aria-controls="search-results">
+            <kbd>/</kbd>
+          </div>
+          <div class="search-results" id="search-results" hidden aria-live="polite"></div>
+        </div>
+        <nav class="side-nav" aria-label="Разделы">
+          <p class="nav-label">НАЧАЛО РАБОТЫ</p>
+          <a href="#visao-geral" class="nav-link active">Обзор</a>
+          <a href="#escolher-modo" class="nav-link">Выбор модели</a>
+          <a href="#inicio-rapido" class="nav-link">Быстрый старт</a>
+          <a href="#primeiro-script" class="nav-link">Первый скрипт</a>
+          <p class="nav-label">ПОСТОЯННЫЙ ХОСТ</p>
+          <a href="#host-ciclo" class="nav-link">События и жизненный цикл</a>
+          <a href="#servidor-api" class="nav-link">Сервер и таймеры</a>
+          <a href="#jogador-api" class="nav-link">Игрок</a>
+          <a href="#operacoes" class="nav-link">Игровые операции</a>
+          <a href="#conectar-jogo" class="nav-link">Подключение игры</a>
+          <a href="#npcs-veiculos" class="nav-link">NPC и транспорт</a>
+          <a href="#ui" class="nav-link">Интерфейс (UI)</a>
+          <a href="#natives" class="nav-link">Нативы</a>
+          <a href="#erros" class="nav-link">Ошибки команд</a>
+          <a href="#host-armazenamento" class="nav-link">Хранилище</a>
+          <a href="#politica-pose" class="nav-link">Политика позиции</a>
+          <a href="#protocolo-v7" class="nav-link">Протокол v7</a>
+          <p class="nav-label">RUNNER НА СОБЫТИЕ</p>
+          <a href="#ciclo-de-vida" class="nav-link">Жизненный цикл</a>
+          <a href="#eventos" class="nav-link">Типизированные события</a>
+          <a href="#resultados" class="nav-link">Результаты и отказ</a>
+          <a href="#runner-armazenamento" class="nav-link">Хранилище и сообщения</a>
+          <a href="#assincrono" class="nav-link">Async и таймеры</a>
+          <a href="#logs" class="nav-link">Логи</a>
+          <p class="nav-label">ЭКСПЛУАТАЦИЯ</p>
+          <a href="#configuracao" class="nav-link">Конфигурация</a>
+          <a href="#exemplo-freeroam" class="nav-link">Пример FreeRoam</a>
+          <a href="#compilar-testar" class="nav-link">Сборка и тесты</a>
+          <a href="#ativar" class="nav-link">Запуск на сервере</a>
+        </nav>
+        <div class="sidebar-foot">
+          <span class="foot-dot" aria-hidden="true"></span>
+          Внутренние контракты <strong>host_version 1 · bridge_version 1 и 2</strong>
+        </div>
+      </div>
+    </aside>
+
+    <main id="conteudo" class="main-content">
+      <div class="breadcrumbs"><a href="../csharp-gamemodes.md">Документация</a><span>/</span><span>Разработчикам</span><span>/</span><strong>C#</strong></div>
+      <article>
+        <section class="intro doc-section" id="visao-geral" data-title="Обзор">
+          <div class="eyebrow"><span class="eyebrow-line"></span> РУКОВОДСТВО РАЗРАБОТЧИКА</div>
+          <h1>Разработка<br><em>геймодов на C#</em></h1>
+          <p class="lead">Пишите серверные скрипты на .NET 8 с состоянием в памяти, таймерами, хранилищем, сообщениями и командами для игры каждого игрока.</p>
+          <div class="intro-meta">
+            <span class="meta-chip"><span class="chip-dot"></span> API доступен</span>
+            <span>.NET 8</span><span class="meta-separator">·</span><span>Постоянный хост</span><span class="meta-separator">·</span><span>Протоколы v4–v7</span>
+          </div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Команды C# испытаны только в одной игре</strong><p>29.11.2026 телепортация, NPC, транспорт, здоровье и несмертельный урон были выполнены из C# в реальной игре: один клиент, один проход на операцию. Нативы, смертельный урон и нагрузка не проверялись. Подтверждения по каждой операции — в разделе <a href="#operacoes">Игровые операции</a>.</p></div></div>
+        </section>
+
+        <section class="doc-section" id="escolher-modo" data-title="Выбор модели">
+          <div class="section-kicker">НАЧАЛО РАБОТЫ</div>
+          <h2>Две модели скриптов</h2>
+          <p>Сервер использует одну модель за раз; её задаёт <code>VITA_GAMEMODE</code>. Для нового кода выбирайте постоянный хост. Runner по-прежнему доступен и совместим.</p>
+          <div class="table-wrap"><table><thead><tr><th></th><th>Постоянный хост</th><th>Runner на событие</th></tr></thead><tbody>
+            <tr><td>Включение</td><td><code>csharp-host</code></td><td><code>csharp</code></td></tr>
+            <tr><td>Процесс</td><td>Один, перезапускается при падении</td><td>Новый на каждый вызов</td></tr>
+            <tr><td>Реализуемый тип</td><td><code>GameScript</code></td><td><code>IAsyncGamemode</code> или <code>IGamemode</code></td></tr>
+            <tr><td>Пространство имён</td><td><code>Vita.Server</code></td><td><code>Vita.Scripting</code></td></tr>
+            <tr><td>Состояние в памяти</td><td>Живёт, пока работает хост</td><td>Теряется после каждого вызова</td></tr>
+            <tr><td>Таймеры</td><td><code>Every</code> и <code>After</code></td><td>Только внутри вызова</td></tr>
+            <tr><td>Хранилище</td><td>Область выбирает скрипт</td><td>Комната события</td></tr>
+            <tr><td>Сообщения игрокам</td><td>В любой момент</td><td>В результате уведомления</td></tr>
+            <tr><td>Игровые команды</td><td>Да, для клиентов v7</td><td>Нет</td></tr>
+            <tr><td>Пример</td><td><a href="../../gamemodes/csharp/Sandbox/Sandbox.cs">Sandbox</a></td><td><a href="../../gamemodes/csharp/FreeRoam/FreeRoam.cs">FreeRoam</a></td></tr>
+          </tbody></table></div>
+        </section>
+
+        <section class="doc-section" id="inicio-rapido" data-title="Быстрый старт">
+          <div class="section-kicker">НАЧАЛО РАБОТЫ</div>
+          <h2>Быстрый старт</h2>
+          <p><a href="../../gamemodes/csharp/Sandbox/Sandbox.cs">Sandbox</a> — скрипт, который <code>csharp-host</code> загружает по умолчанию. Соберите его и выполните проверку, прежде чем включать свой.</p>
+          <div class="steps"><div class="step"><span>1</span><div><strong>Соберите</strong><p>Проект <code>Sandbox</code> подключает Host как зависимость.</p></div></div><div class="step"><span>2</span><div><strong>Проверьте</strong><p>Тесты используют временные серверы и имитацию клиентов.</p></div></div><div class="step"><span>3</span><div><strong>Включите</strong><p>Задайте <code>VITA_GAMEMODE=csharp-host</code> в <code>vita-server.env</code>.</p></div></div></div>
+          <div class="code-block"><div class="code-head"><span>PowerShell · корень VITA</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>dotnet publish gamemodes/csharp/Sandbox/Sandbox.csproj -c Release
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-Vita.ps1</code></pre></div>
+          <p class="note">Постоянный хост работает в <code>vita-server.exe</code>; нужен установленный .NET 8.</p>
+        </section>
+
+        <section class="doc-section" id="primeiro-script" data-title="Первый скрипт">
+          <div class="section-kicker">НАЧАЛО РАБОТЫ</div>
+          <h2>Ваш первый скрипт</h2>
+          <p>Создайте проект <code>net8.0</code> в <code>gamemodes/csharp/MyMode</code> со ссылкой на <a href="../../gamemodes/csharp/Host/Host.csproj">Host.csproj</a>. В сборке должен быть ровно один публичный неабстрактный класс, производный от <code>GameScript</code>.</p>
+          <div class="code-block"><div class="code-head"><span>MyMode.csproj</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net8.0&lt;/TargetFramework&gt;
+    &lt;Nullable&gt;enable&lt;/Nullable&gt;
+    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+  &lt;/PropertyGroup&gt;
+  &lt;ItemGroup&gt;
+    &lt;ProjectReference Include="../Host/Host.csproj" /&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;</code></pre></div>
+          <div class="code-block"><div class="code-head"><span>MyMode.cs</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>using Vita.Server;
+
+public sealed class MyMode : GameScript
+{
+    private int _joins; // сохраняется между событиями
+
+    public override ValueTask&lt;JoinDecision&gt; OnPreJoinAsync(JoinRequest request) =&gt;
+        new(request.Room == "my_room"
+            ? JoinDecision.Accept
+            : JoinDecision.Deny("room_closed"));
+
+    public override async Task OnPlayerJoinedAsync(Player player)
+    {
+        _joins++;
+        try
+        {
+            await player.SendMessageAsync($"Добро пожаловать, {player.Name}! Вход {_joins}.");
+        }
+        catch (CommandException e)
+        {
+            Server.Log($"{player.Name}: {e.Code}");
+        }
+    }
+}</code></pre></div>
+          <p class="note">Клиенты v4 и v5 не получают сообщений: <code>SendMessageAsync</code> завершается ошибкой <code>not_delivered</code>.</p>
+        </section>
+
+        <section class="doc-section" id="host-ciclo" data-title="Хост: события и жизненный цикл">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>События и жизненный цикл</h2>
+          <p>Переопределяйте только нужные методы. События ждут завершения <code>OnStartAsync</code>, поэтому загружайте сохранённое состояние там.</p>
+          <div class="table-wrap"><table><thead><tr><th>Метод <code>GameScript</code></th><th>Когда вызывается</th></tr></thead><tbody>
+            <tr><td><code>OnStartAsync()</code></td><td>Хост запущен. <code>Server.Players</code> уже содержит подключённых игроков.</td></tr>
+            <tr><td><code>OnPreJoinAsync(request)</code></td><td>До резервирования места. Получает <code>Room</code>, <code>Name</code>, <code>VisiblePlayers</code> и <code>Capacity</code>; возвращает <code>JoinDecision</code>.</td></tr>
+            <tr><td><code>OnPlayerJoinedAsync(player)</code></td><td>Вход подтверждён. <code>Pose</code> в этот момент обычно равна null.</td></tr>
+            <tr><td><code>OnPlayerLeftAsync(player, reason)</code></td><td>Игрок вышел. <code>Connected</code> уже равно false.</td></tr>
+            <tr><td><code>OnRespawnAsync(player, sequence, spawnEpoch)</code></td><td>Возрождение подтверждено сервером.</td></tr>
+            <tr><td><code>OnCapabilitiesAsync(player)</code></td><td>Активный клиент v7 объявил или изменил свои операции. Объявленные до <code>ready</code> уже находятся в <code>Operations</code> при входе.</td></tr>
+            <tr><td><code>OnPoseViolationAsync(player, violation)</code></td><td>Неправдоподобная позиция, не чаще раза в секунду на игрока. Зависит от <a href="#politica-pose">политики позиции</a>.</td></tr>
+            <tr><td><code>OnStopAsync()</code></td><td>Обычное завершение, срок — 1 секунда.</td></tr>
+          </tbody></table></div>
+          <div class="info-grid"><div><span class="info-label">СРОК ДОПУСКА</span><strong>2 s</strong><p>Задержка или неработающий хост дают <code>gamemode_unavailable</code>. Исключение в <code>OnPreJoinAsync</code> даёт <code>join_denied</code>.</p></div><div><span class="info-label">ПЕРЕЗАПУСК</span><strong>0,5 a 30 s</strong><p>Если хост падает, сервер перезапускает его с растущей задержкой. Память теряется, соединения остаются.</p></div></div>
+          <p>Обработчики выполняются по одному и чередуются только на <code>await</code>. Код, блокирующий поток, останавливает весь скрипт, включая допуск. Исключения записываются в лог.</p>
+          <p class="note">После перезапуска <code>OnPlayerJoinedAsync</code> не повторяется для уже подключённых игроков. Обойдите <code>Server.Players</code> в <code>OnStartAsync</code>.</p>
+        </section>
+
+        <section class="doc-section" id="servidor-api" data-title="Хост: сервер и таймеры">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Сервер и таймеры</h2>
+          <p>Свойство <code>Server</code> даёт доступ к игрокам, таймерам, хранилищу и логам.</p>
+          <div class="table-wrap"><table><thead><tr><th>Член</th><th>Назначение</th></tr></thead><tbody>
+            <tr><td><code>Players</code></td><td>Активные игроки, известные хосту.</td></tr>
+            <tr><td><code>Find(playerId)</code></td><td>Игрок по идентификатору или <code>null</code>.</td></tr>
+            <tr><td><code>InRoom(room)</code></td><td>Игроки комнаты.</td></tr>
+            <tr><td><code>BroadcastAsync(room, text)</code></td><td>Сообщение комнате. Отдельные ошибки доставки игнорируются.</td></tr>
+            <tr><td><code>Every(period, callback)</code></td><td>Повторяющийся таймер. Для отмены освободите <code>IDisposable</code>.</td></tr>
+            <tr><td><code>After(delay, callback)</code></td><td>Однократный таймер, тоже отменяемый.</td></tr>
+            <tr><td><code>Storage(scope)</code></td><td><a href="#host-armazenamento">Хранилище</a> указанной области.</td></tr>
+            <tr><td><code>IsStorageDurable</code></td><td>Истинно только с SQLite.</td></tr>
+            <tr><td><code>Log(text)</code></td><td>Строка с префиксом <code>gamemode:</code> в логе сервера, до 1000 символов.</td></tr>
+          </tbody></table></div>
+          <div class="code-block"><div class="code-head"><span>Периодическое сообщение</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>public override Task OnStartAsync()
+{
+    Server.Every(TimeSpan.FromMinutes(5), async () =&gt;
+    {
+        foreach (var room in Server.Players.Select(p =&gt; p.Room).Distinct())
+            await Server.BroadcastAsync(room, $"{Server.InRoom(room).Count()} игроков.");
+    });
+    return Task.CompletedTask;
+}</code></pre></div>
+          <p class="note">Минимальный интервал — 10 мс. Ошибка в обработчике записывается в лог и не останавливает повторяющийся таймер. Каждый запуск ждёт предыдущий. Таймеры не переживают перезапуск хоста.</p>
+        </section>
+
+        <section class="doc-section" id="jogador-api" data-title="Хост: игрок">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Игрок</h2>
+          <p><code>Player</code> представляет одно соединение. Игровые методы действуют только в игре этого игрока.</p>
+          <div class="table-wrap"><table><thead><tr><th>Член</th><th>Описание</th></tr></thead><tbody>
+            <tr><td><code>Id</code>, <code>Name</code>, <code>Room</code>, <code>Connected</code></td><td>Идентификация и состояние соединения.</td></tr>
+            <tr><td><code>Pose</code></td><td>Последняя принятая позиция (<code>X</code>, <code>Y</code>, <code>Z</code> и <code>Heading</code> в градусах), обновляется 5 раз в секунду. Её сообщает клиент.</td></tr>
+            <tr><td><code>Operations</code>, <code>Supports(op)</code></td><td>Операции, объявленные клиентом.</td></tr>
+            <tr><td><code>SendMessageAsync(text)</code></td><td>Сообщение клиентам v6 или v7: от 1 до 256 байт UTF-8, без управляющих символов.</td></tr>
+            <tr><td><code>KickAsync()</code></td><td>Завершает сессию с кодом <code>kicked</code>.</td></tr>
+            <tr><td><code>TeleportAsync(pose)</code></td><td>Телепортирует игрока.</td></tr>
+            <tr><td><code>GetStateAsync()</code></td><td><code>PlayerGameState</code>: позиция и здоровье.</td></tr>
+            <tr><td><code>SetHealthAsync(n)</code>, <code>DamageAsync(n)</code></td><td>Задаёт здоровье (0–100 000) или наносит урон (1–100 000).</td></tr>
+            <tr><td><code>GetMissionsAsync()</code></td><td><code>MissionState</code>: активные хеши без имён. Только чтение.</td></tr>
+            <tr><td><code>CreateNpcAsync(at, model)</code></td><td>Создаёт <a href="#npcs-veiculos"><code>Npc</code></a>. Модель необязательна.</td></tr>
+            <tr><td><code>CreateVehicleAsync(modelHash, at)</code></td><td>Создаёт <a href="#npcs-veiculos"><code>Vehicle</code></a>.</td></tr>
+            <tr><td><code>CallNativeAsync(hash, args)</code></td><td>Вызывает <a href="#natives">натив</a> поддерживаемой сборки.</td></tr>
+            <tr><td><code>CommandAsync(op, args)</code></td><td>Отправляет операцию по имени и возвращает <code>JsonElement</code>.</td></tr>
+          </tbody></table></div>
+          <p class="note">Мост на Python только записывает сообщения в свой лог и пока не показывает их в игре. Дальняя телепортация занимает около 25 секунд, а срок по умолчанию — 10: увеличьте <code>VITA_COMMAND_TIMEOUT_MS</code>. Методов для оружия нет: соответствующие функции в этой сборке не найдены.</p>
+        </section>
+
+        <section class="doc-section" id="operacoes" data-title="Хост: игровые операции">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Игровые операции</h2>
+          <p>Сервер отправляет только операции, объявленные клиентом; остальные завершаются ошибкой <code>unsupported</code>. Исполнитель — <a href="../../tools/vita_engine_api.py">vita_engine_api.py</a>, только для сборки <code>e95020b2…</code>. «Выполнено из C#» относится к испытанию с одним клиентом, одной моделью педа и одной моделью машины.</p>
+          <div class="table-wrap"><table><thead><tr><th>Метод C#</th><th>Операция</th><th>Подтверждение</th><th>Требование</th></tr></thead><tbody>
+            <tr><td><code>TeleportAsync</code></td><td><code>player.teleport</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td>—</td></tr>
+            <tr><td><code>CreateNpcAsync</code></td><td><code>npc.create</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td>Модель самого игрока</td></tr>
+            <tr><td><code>Npc.GoToAsync</code></td><td><code>npc.go_to</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td>—</td></tr>
+            <tr><td><code>Npc.StandStillAsync</code></td><td><code>npc.stand</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td>—</td></tr>
+            <tr><td><code>Npc.SetHeadingAsync</code></td><td><code>npc.heading</code></td><td><span class="tag tag-run">выполнено в игре</span> ok из C#, направление не измерено</td><td>—</td></tr>
+            <tr><td><code>DeleteAsync</code></td><td><code>entity.delete</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td>Транспорт должен быть пуст</td></tr>
+            <tr><td><code>GetMissionsAsync</code></td><td><code>mission.state</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td>—</td></tr>
+            <tr><td><code>CreateVehicleAsync</code></td><td><code>vehicle.create</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td>Модель уже есть рядом с игроком</td></tr>
+            <tr><td><code>SeatOwnerAsync(0…2)</code></td><td><code>vehicle.seat</code></td><td><span class="tag tag-run">выполнено в игре</span> место 0 из C#; 1 и 2 — по данным другой рабочей группы, 2 только с клоном</td><td>—</td></tr>
+            <tr><td><code>SeatOwnerAsync(3…15)</code></td><td><code>vehicle.seat</code></td><td><span class="tag tag-none">не выполнялось</span></td><td><code>--allow-unverified</code></td></tr>
+            <tr><td><code>GetStateAsync</code></td><td><code>player.state</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td>—</td></tr>
+            <tr><td><code>Player.SetHealthAsync</code></td><td><code>player.set_health</code></td><td><span class="tag tag-run">выполнено из C#</span> несмертельно, только педы</td><td>Здоровье 0, смертельный урон или здоровье транспорта: <code>--allow-unverified</code></td></tr>
+            <tr><td><code>Player.DamageAsync</code></td><td><code>player.damage</code></td><td><span class="tag tag-run">выполнено из C#</span> несмертельно, только педы</td><td>Здоровье 0, смертельный урон или здоровье транспорта: <code>--allow-unverified</code></td></tr>
+            <tr><td><code>GetHealthAsync</code></td><td><code>entity.get_health</code></td><td><span class="tag tag-run">выполнено из C#</span> несмертельно, только педы</td><td>Здоровье 0, смертельный урон или здоровье транспорта: <code>--allow-unverified</code></td></tr>
+            <tr><td><code>GameEntity.SetHealthAsync</code></td><td><code>entity.set_health</code></td><td><span class="tag tag-run">выполнено из C#</span> несмертельно, только педы</td><td>Здоровье 0, смертельный урон или здоровье транспорта: <code>--allow-unverified</code></td></tr>
+            <tr><td><code>Npc.DamageAsync</code></td><td><code>npc.damage</code></td><td><span class="tag tag-run">выполнено из C#</span> несмертельно, только педы</td><td>Здоровье 0, смертельный урон или здоровье транспорта: <code>--allow-unverified</code></td></tr>
+            <tr><td><code>CallNativeAsync</code></td><td><code>native.call</code></td><td><span class="tag tag-none">не выполнялось</span></td><td><code>--allow-natives</code></td></tr>
+          </tbody></table></div>
+          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Параметры исполнителя</strong><p><code>--allow-unverified</code> и <code>--allow-natives</code> — параметры моста, требующие <code>--engine-teleport</code>. <code>--allow-unverified</code> разрешает здоровье 0, смертельный урон, здоровье транспорта и места 3–15, которые ни разу не выполнялись; <code>--allow-natives</code> разрешает любой натив. Оба параметра могут обрушить игру; решение принимает владелец каждого клиента. <code>Supports</code> сообщает об операции, а не об этих ограничениях: неразрешённые значения завершаются ошибкой <code>unsupported</code>. См. <a href="../evidence/csharp-game-api-static-20261129.md">подтверждения и испытание в игре</a> (на португальском).</p></div></div>
+        </section>
+
+        <section class="doc-section" id="conectar-jogo" data-title="Хост: подключение игры">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Подключение игры</h2>
+          <p>Мост подключает процесс игры к комнате и объявляет операции до <code>ready</code>. Без <code>--engine-teleport</code> или при откате на v5 со старым сервером он ничего не объявляет.</p>
+          <div class="code-block"><div class="code-head"><span>PowerShell · корень VITA, переменная VITA_JOIN_TOKEN задана</span><button type="button" class="copy-button" aria-label="Копировать команду">Копировать</button></div><pre><code>python tools/vita_bridge.py --pid $gamePid --room my_room --name Alice --engine-teleport</code></pre></div>
+          <p>Здесь <code>$gamePid</code> — PID процесса игры. Серверу нужна <code>VITA_AIRPORT_ENGINE</code>; для тестов без этой точки есть <code>--allow-no-airport</code>. В лог моста пишутся <code>capabilities</code>, <code>game_result</code> и <code>gamemode_message</code>.</p>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Запись в память игры</strong><p>Используйте только изолированный профиль поддерживаемой сборки и один записывающий инструмент на процесс.</p></div></div>
+        </section>
+
+        <section class="doc-section" id="npcs-veiculos" data-title="Хост: NPC и транспорт">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>NPC и транспорт</h2>
+          <p>Каждый объект существует только в игре <code>Owner</code> и не реплицируется. <code>Handle</code> действителен только в текущей игровой сессии этого игрока.</p>
+          <div class="table-wrap"><table><thead><tr><th>Метод</th><th>Правило</th></tr></thead><tbody>
+            <tr><td><code>Npc.GoToAsync(to, speed)</code></td><td>По прямой, без обхода препятствий. Скорость от 0,5 до 3: 1 — шаг, 2 — бег, 3 — спринт.</td></tr>
+            <tr><td><code>Npc.StandStillAsync()</code></td><td>Останавливает NPC.</td></tr>
+            <tr><td><code>Npc.SetHeadingAsync(degrees)</code></td><td>Направление в градусах, от −360 до 360.</td></tr>
+            <tr><td><code>Npc.DamageAsync(amount)</code></td><td>Урон от 1 до 100 000.</td></tr>
+            <tr><td><code>Vehicle.SeatOwnerAsync(seat)</code></td><td>Сажает владельца на свободное место, от 0 до 15. 0 — водитель.</td></tr>
+            <tr><td><code>GetHealthAsync()</code>, <code>SetHealthAsync(n)</code></td><td>Общие для NPC и транспорта в API. Здоровье от 0 до 100 000.</td></tr>
+            <tr><td><code>DeleteAsync()</code></td><td>Удаляет объект.</td></tr>
+          </tbody></table></div>
+          <div class="code-block"><div class="code-head"><span>Временный NPC</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>private async Task TemporaryNpcAsync(Player player)
+{
+    if (!player.Supports("npc.create") || player.Pose is not { } here) return;
+    try
+    {
+        var npc = await player.CreateNpcAsync(here);
+        await npc.GoToAsync(new Vector3((float)here.X + 5, (float)here.Y, (float)here.Z));
+        Server.After(TimeSpan.FromSeconds(30), async () =&gt;
+        {
+            if (player.Connected) await npc.DeleteAsync();
+        });
+    }
+    catch (CommandException e) { Server.Log($"NPC: {e.Code}"); }
+}</code></pre></div>
+          <p class="note">Лимиты исполнителя: 32 NPC и 16 единиц транспорта, созданных командами. Для NPC не указывайте <code>model</code>: другие модели завершаются ошибкой <code>model_not_loaded</code>. Для транспорта модель — 64-битный хеш игры. Если создание завершилось <code>game_timeout</code>, транспорт может появиться позже, зависнув в воздухе и без <code>Handle</code>. При завершении сессии мост пытается удалить созданные командами объекты; занятый транспорт остаётся.</p>
+        </section>
+
+        <section class="doc-section" id="ui" data-title="Хост: интерфейс (UI)">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Интерфейс на экране игрока</h2>
+          <p>Скрипт рисует панели, меню и уведомления на экране игрока через <code>player.Ui</code>. Мост открывает поверх игры окно, пропускающее мышь; оно не читает и не изменяет память игры. Каждый игрок видит только свои экраны.</p>
+          <p><img src="./ui-exemplo.png" alt="Пример: HUD слева внизу, меню в центре и уведомление справа вверху" width="1280" height="720" loading="lazy" style="max-width:100%;height:auto"></p>
+          <p class="note">Настоящие окна оверлея на тестовом фоне, без игры.</p>
+          <div class="code-block"><div class="code-head"><span>Меню с кнопкой и полем</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>var menu = new UiScreen("garage", UiAnchor.Center, 380, interactive: true, title: "Garagem")
+    .Text("saldo", "Saldo: $ 1.500")
+    .Input("placa", "Placa", 8, async (p, e) =&gt;
+        await p.Ui.SetTextAsync("garage", "saldo", $"Placa: {e.Value}"))
+    .Button("fechar", "Fechar", (p, _) =&gt; p.Ui.HideAsync("garage"), "#4a5562")
+    .OnClosed(p =&gt; p.Ui.NotifyAsync("Menu fechado"));
+
+if (player.Ui.IsAvailable)
+{
+    try { await player.Ui.ShowAsync(menu); }
+    catch (CommandException e) { Server.Log($"UI: {e.Code}"); }
+}</code></pre></div>
+          <div class="code-block"><div class="code-head"><span>HUD и уведомление</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>await player.Ui.ShowAsync(new UiScreen("hud", UiAnchor.BottomLeft, 260)
+    .Text("nome", player.Name, 18)
+    .Progress("vida", 100, 100, "#d9534f"));
+
+await player.Ui.SetProgressAsync("hud", "vida", 70);
+await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></div>
+          <div class="table-wrap"><table><thead><tr><th>Метод</th><th>Правило</th></tr></thead><tbody>
+            <tr><td><code>new UiScreen(id, anchor, width, interactive, title)</code></td><td>Ширина от 120 до 900. <code>interactive: true</code> получает мышь и клавиатуру; Esc всегда закрывает. Иначе мышь проходит в игру.</td></tr>
+            <tr><td><code>.Text(id, text, size, color)</code></td><td>До 300 символов; размер от 10 до 40; цвет <code>#rrggbb</code>.</td></tr>
+            <tr><td><code>.Progress(id, value, max, color)</code></td><td>Полоса от 0 до <code>max</code>.</td></tr>
+            <tr><td><code>.Button(id, text, onClick, color)</code></td><td>Только на интерактивном экране. До 60 символов.</td></tr>
+            <tr><td><code>.Input(id, placeholder, maxLength, onSubmit)</code></td><td>Только на интерактивном экране. Одна строка; Enter отправляет. До 120 видимых символов: не для паролей.</td></tr>
+            <tr><td><code>.OnClosed(handler)</code></td><td>Игрок закрыл экран клавишей Esc. <code>HideAsync</code> его не вызывает.</td></tr>
+            <tr><td><code>Ui.ShowAsync(screen)</code></td><td>Показывает или заменяет экран с тем же <code>id</code>. До 8 экранов и 24 элементов на экран.</td></tr>
+            <tr><td><code>Ui.SetTextAsync, Ui.SetProgressAsync</code></td><td>Изменяет элемент. Нет элемента: <code>unknown_element</code>.</td></tr>
+            <tr><td><code>Ui.HideAsync(id), Ui.ClearAsync()</code></td><td>Закрывает один экран или все.</td></tr>
+            <tr><td><code>Ui.NotifyAsync(text, kind, seconds)</code></td><td>Уведомление на 1–30 с; до 5 одновременно.</td></tr>
+            <tr><td><code>OnUiEventAsync(player, e)</code></td><td>Каждое принятое событие, помимо обработчика элемента.</td></tr>
+          </tbody></table></div>
+          <p class="note">Идентификаторы: от 1 до 32 символов из <code>a-z0-9_-</code>. Описание экрана — до 3072 байт JSON. При перезапуске хоста открытые экраны удаляются.</p>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Вводу игрока нельзя доверять</strong><p>Сервер отбрасывает события, не соответствующие открытому экрану, но <code>e.Value</code> и нажатия приходят с компьютера игрока. Проверяйте баланс, права и расстояние в скрипте.</p></div></div>
+          <p>Нужны <code>vita_bridge.py --engine-teleport</code> на v7, Windows и игра в окне или без рамки. <code>VITA_UI=0</code> отключает. Свои ошибки: <code>ui_unavailable</code>, <code>ui_failed</code>, <code>limit</code>. Оверлей проверен без игры; поверх GTA VI с мышью и клавиатурой — ещё нет.</p>
+          <div class="end-links"><a href="../../gamemodes/csharp/UiDemo/UiDemo.cs">Полный пример: UiDemo</a></div>
+        </section>
+
+        <section class="doc-section" id="natives" data-title="Хост: нативы">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Нативы по хешу</h2>
+          <p><code>CallNativeAsync</code> принимает 64-битный хеш из <a href="../../tools/natives_e95020b2.json">таблицы сборки</a>, где 6831 запись; у 6819 есть полный шаблон натива, они включены в справочник. Сервер не отправляет адреса.</p>
+          <div class="table-wrap"><table><thead><tr><th>Аргумент C#</th><th>Отправляемый тип</th></tr></thead><tbody>
+            <tr><td><code>int</code>, <code>uint</code>, <code>bool</code></td><td><code>int</code></td></tr>
+            <tr><td>конечный <code>float</code></td><td><code>float</code></td></tr>
+            <tr><td>конечный <code>Vector3</code></td><td><code>vec3</code>, занимает два слота</td></tr>
+            <tr><td><code>NativeArg.LocalPed</code></td><td>Пед игрока; только первым аргументом</td></tr>
+            <tr><td><code>NativeArg.Entity(entity)</code></td><td>Объект, созданный командой; только первым аргументом</td></tr>
+          </tbody></table></div>
+          <p>Допускается до 12 аргументов. <code>NativeResult</code> содержит <code>Raw</code>, <code>AsInt</code>, <code>AsBool</code> и <code>AsFloat</code>. Аргументы других типов вызывают <code>ArgumentException</code>.</p>
+          <div class="code-block"><div class="code-head"><span>Вызов с объектом</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>private static async Task&lt;int&gt; ReadIntAsync(Player player, ulong hash, GameEntity entity)
+{
+    var result = await player.CallNativeAsync(hash, NativeArg.Entity(entity));
+    return result.AsInt;
+}</code></pre></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Может обрушить игру</strong><p>Сигнатура не проверяется. Универсальный вызов ни разу не выполнялся в игре, а связь этих хешей с используемыми в байт-коде не доказана.</p></div></div>
+          <div class="end-links"><a href="./natives.ru.html">Открыть справочник нативов</a></div>
+        </section>
+
+        <section class="doc-section" id="erros" data-title="Хост: ошибки команд">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Ошибки команд</h2>
+          <p>При ошибке операция выбрасывает <code>CommandException</code>. Сравнивайте <code>Code</code>; клиент может прислать и другие коды.</p>
+          <div class="table-wrap"><table><thead><tr><th>Код</th><th>Источник</th><th>Значение</th></tr></thead><tbody>
+            <tr><td><code>unsupported</code></td><td>Сервер или исполнитель</td><td>Клиент ниже v7, операция не объявлена или значение либо место не разрешены</td></tr>
+            <tr><td><code>unknown_player</code>, <code>player_left</code></td><td>Сервер</td><td>Игрока нет, или он вышел во время ожидания</td></tr>
+            <tr><td><code>timeout</code></td><td>Сервер</td><td>Результат неизвестен: команда могла выполниться</td></tr>
+            <tr><td><code>busy</code></td><td>Сервер или исполнитель</td><td>Уже ожидают 32 команды, или очередь исполнителя заполнена</td></tr>
+            <tr><td><code>too_large</code></td><td>Хост, сервер или исполнитель</td><td>Кадр от 64 КиБ, аргументы больше 3072 байт или слишком много слотов натива</td></tr>
+            <tr><td><code>invalid_command</code></td><td>Сервер или исполнитель</td><td>Недопустимые аргументы</td></tr>
+            <tr><td><code>not_delivered</code></td><td>Сервер</td><td>Сообщение или команда не доставлены</td></tr>
+            <tr><td><code>invalid_storage</code>, <code>storage_error</code></td><td>Сервер</td><td>Недопустимый или неудачный запрос к хранилищу</td></tr>
+            <tr><td><code>host_stopping</code></td><td>Хост</td><td>Запрос ожидал или был отправлен во время завершения</td></tr>
+            <tr><td><code>invalid_result</code></td><td>Хост</td><td>Пустой ответ для типизированного результата</td></tr>
+            <tr><td><code>game_rejected</code>, <code>game_busy</code></td><td>Исполнитель</td><td>Вызов отклонён или не подтверждён, либо очередь занята</td></tr>
+            <tr><td><code>game_timeout</code></td><td>Исполнитель</td><td>Нет подтверждения; может выполниться позже</td></tr>
+            <tr><td><code>invalid_handle</code>, <code>wrong_entity_type</code></td><td>Исполнитель</td><td>Объект больше не существует или имеет другой тип</td></tr>
+            <tr><td><code>limit</code>, <code>occupied</code></td><td>Исполнитель</td><td>Лимит объектов, либо место или транспорт заняты</td></tr>
+            <tr><td><code>unknown_model</code>, <code>model_not_loaded</code></td><td>Исполнитель</td><td>Неизвестная или недоступная модель</td></tr>
+            <tr><td><code>no_local_player</code>, <code>unknown_native</code></td><td>Исполнитель</td><td>Пед не найден или хеша нет в таблице</td></tr>
+            <tr><td><code>unknown_element</code></td><td>Хост или исполнитель</td><td>Элемента интерфейса нет, или он другого типа</td></tr>
+            <tr><td><code>ui_unavailable</code>, <code>ui_failed</code></td><td>Исполнитель</td><td>Оверлей недоступен или завершился с ошибкой</td></tr>
+            <tr><td><code>result_too_large</code>, <code>adapter_error</code></td><td>Исполнитель</td><td>Слишком большой ответ или внутренняя ошибка</td></tr>
+          </tbody></table></div>
+          <p class="note">Не повторяйте автоматически после <code>timeout</code>, <code>game_timeout</code> или <code>player_left</code>: операция может выполниться дважды.</p>
+        </section>
+
+        <section class="doc-section" id="host-armazenamento" data-title="Хост: хранилище">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Хранилище с ревизиями</h2>
+          <p><code>GetAsync</code> возвращает значение и ревизию или <code>null</code>. <code>PutAsync</code> с ревизией 0 только создаёт. Возврат <code>null</code> означает конфликт: перечитайте и повторите.</p>
+          <div class="code-block"><div class="code-head"><span>Счётчик с повтором</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>private async Task&lt;int&gt; IncrementAsync(string key)
+{
+    var store = Server.Storage("global");
+    for (var i = 0; i &lt; 4; i++)
+    {
+        var current = await store.GetAsync&lt;int&gt;(key);
+        var next = (current?.Value ?? 0) + 1;
+        if (await store.PutAsync(key, next, current?.Revision ?? 0) is not null) return next;
+    }
+    throw new InvalidOperationException("повторяющийся конфликт");
+}</code></pre></div>
+          <p>Область и ключ — от 1 до 64 символов из <code>A-Za-z0-9_.:-</code>; значение JSON — до 16 КиБ. С SQLite данные сохраняются. С <code>VITA_STORAGE=memory</code> они живут, пока работает сервер, в том числе между перезапусками хоста. Пространство <code>csharp-host</code> отделено от пространства Runner.</p>
+          <p class="note">Запись, конфликты и чтение после перезапуска сервера проверяются на временном файле SQLite.</p>
+        </section>
+
+        <section class="doc-section" id="politica-pose" data-title="Хост: политика позиции">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Политика позиции</h2>
+          <p>Сервер может ограничивать скорость и скачки сообщаемых позиций. Это снижает злоупотребления, но не доказывает реальное положение в игре.</p>
+          <div class="table-wrap"><table><thead><tr><th><code>VITA_POSE_POLICY</code></th><th>Действие</th></tr></thead><tbody>
+            <tr><td><code>off</code></td><td>По умолчанию. Движение не проверяется.</td></tr>
+            <tr><td><code>report</code></td><td>Уведомляет скрипт и принимает позицию.</td></tr>
+            <tr><td><code>enforce</code></td><td>Уведомляет скрипт и отбрасывает позицию.</td></tr>
+          </tbody></table></div>
+          <p><code>VITA_MAX_SPEED</code> задаёт единицы в секунду с запасом до 2 секунд плюс 10 единиц. Телепортация по команде скрипта разрешает один скачок в пределах 100 единиц от цели в течение 60 секунд. С <code>enforce</code> и <code>VITA_AIRPORT_ENGINE</code> первая позиция после <code>ready</code> должна быть в пределах 100 единиц от заданной точки.</p>
+          <div class="code-block"><div class="code-head"><span>Возврат к последней принятой позиции</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>public override async Task OnPoseViolationAsync(Player player, PoseViolation violation)
+{
+    Server.Log($"{player.Name}: {violation.Distance:F0} из {violation.Allowed:F0}");
+    if (violation.Rejected &amp;&amp; player.Supports("player.teleport") &amp;&amp; player.Pose is { } last)
+        await player.TeleportAsync(last);
+}</code></pre></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Скачки, выполненные игрой</strong><p>Больница, миссия или другое перемещение самой игрой тоже считается нарушением.</p></div></div>
+        </section>
+
+        <section class="doc-section" id="protocolo-v7" data-title="Протокол v7">
+          <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
+          <h2>Протокол v7 для клиентов</h2>
+          <p>v7 добавляет к v6 возможности, команды и транспорт в позиции. Клиенты v4–v6 по-прежнему принимаются.</p>
+          <div class="code-block"><div class="code-head"><span>Клиент → сервер, после welcome</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>{"type":"capabilities","ops":["player.teleport","npc.stand"]}</code></pre></div>
+          <div class="code-block"><div class="code-head"><span>Сервер → клиент</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>{"type":"game_command","tick":120,"id":7,"op":"npc.stand","args":{"handle":1}}</code></pre></div>
+          <div class="code-block"><div class="code-head"><span>Клиент → сервер, после ready</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>{"type":"game_result","id":7,"ok":true,"error":"","value":null}</code></pre></div>
+          <p>До 64 операций, каждая — от 1 до 32 символов из <code>a-z_.</code>. Ответное сообщение — до 4096 байт, <code>error</code> — до 64. Ответы другого игрока, повторные и опоздавшие игнорируются. <code>ok</code> — подтверждение клиента, а не доказательство.</p>
+          <div class="code-block"><div class="code-head"><span>Клиент → сервер, после ready</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>{"type":"ui_event","screen":"garage","element":"fechar","kind":"click","value":""}</code></pre></div>
+          <p>Нажатия, отправки и закрытия приходят как <code>ui_event</code>, только в v7. См. <a href="#ui">Интерфейс</a>.</p>
+          <p class="note"><code>pose</code> в v7 может содержать <code>vehicle</code>, который передаётся другим клиентам v7. Эти данные не видны в <code>Player.Pose</code> в C# и не зависят от транспорта, созданного командами.</p>
+        </section>
+
+        <section class="doc-section" id="ciclo-de-vida" data-title="Runner: жизненный цикл">
+          <div class="section-kicker">RUNNER НА СОБЫТИЕ</div>
+          <h2>Жизненный цикл worker-процесса</h2>
+          <p>При <code>VITA_GAMEMODE=csharp</code> мост C++ запускает процесс .NET на каждый вызов, отправляет событие JSON и ждёт итоговый ответ. В <code>bridge_version</code> 2, которую использует сервер, worker может обмениваться кадрами хранилища до ответа. Состояние в полях и объектах теряется после вызова.</p>
+          <div class="flow" aria-label="Ход одного вызова"><span>Сервер C++</span><b aria-hidden="true">→</b><span>Runner</span><b aria-hidden="true">→</b><span>Ваш геймод</span><b aria-hidden="true">→</b><span>Ответ</span></div>
+          <div class="info-grid">
+            <div><span class="info-label">СРОК ПРОЦЕССА</span><strong>2000 мс</strong><p>Сервер завершает worker, превысивший этот срок.</p></div>
+            <div><span class="info-label">ВВОД / ВЫВОД</span><strong>4096 байт</strong><p>Событие и итоговый ответ, включая терминатор. Кадры хранилища: до 20 000 байт и 16 обращений на вызов.</p></div>
+          </div>
+          <p>Сбой допуска даёт <code>gamemode_unavailable</code>, намеренный отказ — <code>join_denied</code>. Уведомления описывают уже произошедшее в мире и не отменяются. При всплеске сервер обрабатывает не более двух уведомлений одновременно и может отбросить остальные.</p>
+        </section>
+
+        <section class="doc-section" id="eventos" data-title="Runner: типизированные события">
+          <div class="section-kicker">RUNNER НА СОБЫТИЕ</div>
+          <h2>Типизированные события</h2>
+          <p>Обрабатывайте каждый тип через сопоставление с образцом. <code>PreJoinEvent</code> наступает до резервирования; остальные три — уведомления о подтверждённых фактах.</p>
+          <div class="table-wrap"><table><thead><tr><th>Тип</th><th>Когда приходит</th><th>Полезные данные</th></tr></thead><tbody>
+            <tr><td><code>PreJoinEvent</code></td><td>До принятия входа</td><td><code>Room</code>, <code>PlayerName</code>, <code>VisiblePlayers</code>, <code>RoomCapacity</code></td></tr>
+            <tr><td><code>PlayerJoinedEvent</code></td><td>После подтверждения входа</td><td><code>PlayerId</code>, <code>Tick</code>, <code>PlayerName</code></td></tr>
+            <tr><td><code>PlayerLeftEvent</code></td><td>После выхода</td><td><code>PlayerId</code>, <code>Reason</code>, <code>Tick</code></td></tr>
+            <tr><td><code>RespawnEvent</code></td><td>После возрождения на сервере</td><td><code>Sequence</code>, <code>SpawnEpoch</code>, <code>Tick</code></td></tr>
+          </tbody></table></div>
+          <p class="note"><code>VisiblePlayers</code> считает готовых игроков. Одновременные входы могут изменить заполненность до окончательного резервирования; вместимость определяет сервер.</p>
+        </section>
+
+        <section class="doc-section" id="resultados" data-title="Runner: результаты и отказ">
+          <div class="section-kicker">RUNNER НА СОБЫТИЕ</div>
+          <h2>Результаты и отказ</h2>
+          <p><code>ModeResult</code> — ответ обработчика. Отказ допустим только для <code>PreJoinEvent</code>; подтверждённые события принимают логи и сообщения.</p>
+          <div class="table-wrap"><table><thead><tr><th>Поле</th><th>Правило</th></tr></thead><tbody>
+            <tr><td><code>RejectCode</code></td><td>Пусто — принять. Если задан, должен соответствовать <code>[a-z][a-z0-9_]{0,31}</code> и допустим только при входе.</td></tr>
+            <tr><td><code>Логи</code></td><td>До 8 строк, каждая до 256 байт UTF-8, без CR, LF и NUL.</td></tr>
+            <tr><td><code>Messages</code></td><td>До 8 <code>PlayerMessage(PlayerId, Text)</code> для активных игроков комнаты на v6 или v7. Текст от 1 до 256 байт UTF-8, без управляющих символов. Недопустимо в <code>PreJoinEvent</code>.</td></tr>
+          </tbody></table></div>
+          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Причина не отправляется клиенту</strong><p>Внутренний код отказа остаётся в логах сервера. Клиент получает только <code>join_denied</code>.</p></div></div>
+        </section>
+
+        <section class="doc-section" id="runner-armazenamento" data-title="Runner: хранилище и сообщения">
+          <div class="section-kicker">RUNNER НА СОБЫТИЕ</div>
+          <h2>Хранилище и сообщения</h2>
+          <p><code>context.Storage</code> читает и записывает значения комнаты события по тем же правилам ревизий, что и хост. Область скрипт не выбирает.</p>
+          <div class="code-block"><div class="code-head"><span>Посещения по комнатам</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>using Vita.Scripting;
+
+public sealed class Visits : IAsyncGamemode
+{
+    public async ValueTask&lt;ModeResult&gt; OnEventAsync(GamemodeEvent e, GamemodeContext context)
+    {
+        if (e is not PlayerJoinedEvent joined) return new();
+        var current = await context.Storage.GetAsync&lt;int&gt;("visits");
+        var total = (current?.Value ?? 0) + 1;
+        var revision = await context.Storage.PutAsync("visits", total, current?.Revision ?? 0);
+        return new(Logs: [revision is null ? "конфликт при сохранении" : $"visits={total}"])
+        {
+            Messages = [new(joined.PlayerId, $"Добро пожаловать, {joined.PlayerName}!")]
+        };
+    }
+}</code></pre></div>
+          <p class="note">Проект для Runner ссылается на <a href="../../gamemodes/csharp/Runner/Runner.csproj">Runner.csproj</a>. Подтверждённая запись не отменяется, если обработчик затем завершится ошибкой. Для ключей и значений действуют лимиты хоста.</p>
+        </section>
+
+        <section class="doc-section" id="assincrono" data-title="Runner: async и таймеры">
+          <div class="section-kicker">RUNNER НА СОБЫТИЕ</div>
+          <h2>Async, отмена и таймеры</h2>
+          <p>Асинхронный интерфейс получает <code>CancellationToken</code>. Runner отменяет обработчик через <code>VITA_CSHARP_CALLBACK_TIMEOUT_MS</code> (по умолчанию 1500 мс; диапазон 100–1800 мс). Зависший синхронный скрипт ограничен сроком моста C++ в 2000 мс.</p>
+          <div class="code-block"><div class="code-head"><span>Отменяемый таймер на время вызова</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>public async ValueTask&lt;ModeResult&gt; OnEventAsync(
+    GamemodeEvent e, GamemodeContext context)
+{
+    await context.DelayAsync(TimeSpan.FromMilliseconds(25));
+    context.CancellationToken.ThrowIfCancellationRequested();
+    return new ModeResult();
+}</code></pre></div>
+          <p class="note">Таймер существует только в этом запуске worker. Для таймеров между событиями используйте <a href="#servidor-api">постоянный хост</a>.</p>
+        </section>
+
+        <section class="doc-section" id="logs" data-title="Runner: логи">
+          <div class="section-kicker">RUNNER НА СОБЫТИЕ</div>
+          <h2>Логи и канал протокола</h2>
+          <p>Используйте <code>context.Log</code> для структурированной записи JSON в stderr. Runner резервирует stdout для ответа и перенаправляет случайный <code>Console.WriteLine</code> в stderr.</p>
+          <div class="code-block"><div class="code-head"><span>Структурированный лог</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>context.Log("info", "игрок вошёл",
+    new Dictionary&lt;string, string&gt;
+    {
+        ["player"] = e.PlayerName,
+        ["room"] = e.Room
+    });</code></pre></div>
+          <p>Допустимые уровни: <code>info</code>, <code>warn</code> и <code>error</code>. Для строк, к которым сервер добавляет префикс <code>gamemode:</code>, возвращайте <code>ModeResult.Logs</code>. Прямая запись в <code>Console.OpenStandardOutput()</code> всё ещё может нарушить протокол.</p>
+        </section>
+
+        <section class="doc-section" id="configuracao" data-title="Конфигурация">
+          <div class="section-kicker">ЭКСПЛУАТАЦИЯ</div>
+          <h2>Проверяемая конфигурация</h2>
+          <p>Недопустимые значения, читаемые сервером, не дают ему запуститься. В Runner они приводят к сбою worker; при допуске вход закрывается.</p>
+          <div class="table-wrap"><table><thead><tr><th>Переменная</th><th>По умолчанию</th><th>Значения</th></tr></thead><tbody>
+            <tr><td><code>VITA_GAMEMODE</code></td><td><code>none</code></td><td><code>none</code>, <code>js</code>, <code>csharp</code> или <code>csharp-host</code></td></tr>
+            <tr><td><code>VITA_CSHARP_ASSEMBLY</code></td><td>Зависит от модели</td><td>Путь к доверенной сборке на сервере. По умолчанию: <code>Sandbox.dll</code> в хосте и <code>PrivateLobby.dll</code> в Runner</td></tr>
+            <tr><td><code>VITA_COMMAND_TIMEOUT_MS</code></td><td><code>10000</code></td><td>Хост: целое от 100 до 60000</td></tr>
+            <tr><td><code>VITA_POSE_POLICY</code></td><td><code>off</code></td><td><code>off</code>, <code>report</code> или <code>enforce</code></td></tr>
+            <tr><td><code>VITA_MAX_SPEED</code></td><td><code>120</code></td><td>от 1 до 2000 единиц в секунду</td></tr>
+            <tr><td><code>VITA_CSHARP_MODE</code></td><td><code>private</code></td><td>Runner: <code>private</code> или <code>freeroam</code></td></tr>
+            <tr><td><code>VITA_FREEROAM_MAX_PLAYERS</code></td><td><code>16</code></td><td>Runner: целое от 1 до 32</td></tr>
+            <tr><td><code>VITA_CSHARP_CALLBACK_TIMEOUT_MS</code></td><td><code>1500</code></td><td>Runner: целое от 100 до 1800</td></tr>
+          </tbody></table></div>
+          <p>В скрипте Runner используйте <code>GamemodeConfiguration.ReadInt</code> или <code>ReadChoice</code> для проверки значений окружения. Настройки игры и точка аэропорта относятся к серверу, а не к геймоду.</p>
+        </section>
+
+        <section class="doc-section" id="exemplo-freeroam" data-title="Пример FreeRoam">
+          <div class="section-kicker">ЭКСПЛУАТАЦИЯ</div>
+          <h2>Пример FreeRoam (Runner)</h2>
+          <p><a href="../../gamemodes/csharp/FreeRoam/FreeRoam.cs">FreeRoam.cs</a> принимает комнату <code>freeroam</code>, ограничивает число готовых игроков, записывает вход, выход и возрождение, отправляет приветствие и сообщение о возрождении. <a href="../../gamemodes/csharp/PrivateLobby/PrivateLobby.cs">PrivateLobby.cs</a> — сборка Runner по умолчанию; при соответствующей настройке передаёт работу FreeRoam.</p>
+          <div class="code-block"><div class="code-head"><span>Настройка развёртывания</span><button type="button" class="copy-button" aria-label="Копировать настройку">Копировать</button></div><pre><code>VITA_GAMEMODE=csharp
+VITA_CSHARP_MODE=freeroam
+VITA_FREEROAM_MAX_PLAYERS=16</code></pre></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Возрождение в аэропорту</strong><p>FreeRoam наблюдает <code>RespawnEvent</code>, но не запускает возрождение. Клиент отправляет команду <code>respawn</code> с символическим назначением <code>airport</code>. Если задана <code>VITA_AIRPORT_ENGINE</code>, сервер применяет эту точку к позиции v5. Это не доказывает, что координаты соответствуют настоящему аэропорту в игре.</p></div></div>
+        </section>
+
+        <section class="doc-section" id="compilar-testar" data-title="Сборка и тесты">
+          <div class="section-kicker">ЭКСПЛУАТАЦИЯ</div>
+          <h2>Сборка и тесты</h2>
+          <p>Эта команда собирает и проверяет сервер, хост, Runner, геймоды JS/C# и тесты соответствия. Тесты запускают временные серверы и не меняют настройки и базу в <code>artifacts/server</code>.</p>
+          <div class="code-block"><div class="code-head"><span>PowerShell · полная проверка</span><button type="button" class="copy-button" aria-label="Копировать команду">Копировать</button></div><pre><code>dotnet publish gamemodes/csharp/Sandbox/Sandbox.csproj -c Release
+dotnet publish gamemodes/csharp/PrivateLobby/PrivateLobby.csproj -c Release
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-Vita.ps1</code></pre></div>
+          <p>Хост проверяет <a href="../../tests/gamemodes/script-host.test.mjs">script-host.test.mjs</a>: память, таймеры, хранилище, допуск, сопоставление команд, сроки, перезапуск и политику позиции. Исполнитель проверяет <a href="../../tests/bridge/test_engine_api.py">test_engine_api.py</a> с имитацией игры, а его связь с мостом — <a href="../../tests/bridge/test_commands.py">test_commands.py</a>; оба запускаются через <code>python -m unittest</code>. О Runner см. <a href="../csharp-gamemodes.md">техническое руководство</a> (на португальском).</p>
+          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Что тесты не охватывают</strong><p>Автоматические тесты не используют GTA VI; испытание в игре было ручным, с одним клиентом. Нативы в игре, смертельный урон и нагрузка не проверены. Результаты с датами — в <a href="../validation.md">validation.md</a> (на португальском).</p></div></div>
+        </section>
+
+        <section class="doc-section" id="ativar" data-title="Запуск на сервере">
+          <div class="section-kicker">ЭКСПЛУАТАЦИЯ</div>
+          <h2>Запуск на сервере</h2>
+          <p>Для своего скрипта опубликуйте сборку и укажите путь к ней в <code>vita-server.env</code>. Клиенты не выбирают сборки. Скрипт выполняется как доверенный код оператора, без песочницы.</p>
+          <div class="code-block"><div class="code-head"><span>PowerShell · корень VITA</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>dotnet publish gamemodes/csharp/MyMode/MyMode.csproj -c Release -o out-local/my-mode</code></pre></div>
+          <div class="code-block"><div class="code-head"><span>vita-server.env</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>VITA_GAMEMODE=csharp-host
+VITA_CSHARP_ASSEMBLY=D:\VITA\out-local\my-mode\MyMode.dll
+VITA_COMMAND_TIMEOUT_MS=10000
+VITA_POSE_POLICY=report</code></pre></div>
+          <p>Перезапустите сервер. Все переменные <code>VITA_</code> из файла, кроме токена, доступны скрипту; окружение важнее файла.</p>
+          <p>Проверьте <code>/v1/status</code>: <code>script_host</code> показывает <code>running</code>, <code>down</code> или <code>none</code>, а <code>network.pose_policy</code> — политику. <code>running</code> означает, что процесс активен; .NET может ещё запускаться, и первый вход может завершиться <code>gamemode_unavailable</code>.</p>
+          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Изоляция пробного запуска</strong><p>Перед пробным запуском используйте копию папки <code>artifacts/server</code> с другим портом и <code>VITA_STORAGE=memory</code>. Геймод не заменяет подтверждение состояния игры до <code>ready</code>.</p></div></div>
+        </section>
+
+        <div class="end-links"><a href="../csharp-host-api.md">Постоянный API в Markdown (на португальском)</a><a href="../csharp-gamemodes.md">Контракт Runner в Markdown (на португальском)</a><a href="../reports/csharp-ai-report.md">Отчёт о реализации и тестах (на португальском)</a></div>
+      </article>
+      <footer class="page-footer"><span>VITA Docs · локальная документация прототипа</span><span>Не означает работающую интеграцию с GTA VI</span></footer>
+    </main>
+
+    <aside class="toc" aria-label="На этой странице">
+      <div class="toc-inner"><p>НА ЭТОЙ СТРАНИЦЕ</p><nav id="toc-links">
+        <a href="#visao-geral">Обзор</a>
+        <a href="#escolher-modo">Выбор модели</a>
+        <a href="#inicio-rapido">Быстрый старт</a>
+        <a href="#primeiro-script">Первый скрипт</a>
+        <a href="#host-ciclo">События и жизненный цикл</a>
+        <a href="#servidor-api">Сервер и таймеры</a>
+        <a href="#jogador-api">Игрок</a>
+        <a href="#operacoes">Игровые операции</a>
+        <a href="#conectar-jogo">Подключение игры</a>
+        <a href="#npcs-veiculos">NPC и транспорт</a>
+        <a href="#ui">Интерфейс (UI)</a>
+        <a href="#natives">Нативы</a>
+        <a href="#erros">Ошибки команд</a>
+        <a href="#host-armazenamento">Хранилище</a>
+        <a href="#politica-pose">Политика позиции</a>
+        <a href="#protocolo-v7">Протокол v7</a>
+        <a href="#ciclo-de-vida">Runner: жизненный цикл</a>
+        <a href="#eventos">Runner: типизированные события</a>
+        <a href="#resultados">Runner: результаты и отказ</a>
+        <a href="#runner-armazenamento">Runner: хранилище и сообщения</a>
+        <a href="#assincrono">Runner: async и таймеры</a>
+        <a href="#logs">Runner: логи</a>
+        <a href="#configuracao">Конфигурация</a>
+        <a href="#exemplo-freeroam">Пример FreeRoam</a>
+        <a href="#compilar-testar">Сборка и тесты</a>
+        <a href="#ativar">Запуск на сервере</a>
+      </nav><div class="toc-source"><span>ИСТОЧНИКИ</span><a href="../../gamemodes/csharp/Host/Api.cs">API хоста ↗</a><a href="../../gamemodes/csharp/Sandbox/Sandbox.cs">Пример Sandbox ↗</a><a href="../../gamemodes/csharp/Runner/Api.cs">API Runner ↗</a></div></div>
+    </aside>
+  </div>
+  <div class="mobile-backdrop" id="mobile-backdrop" hidden></div>
+</body>
+</html>
