@@ -6,6 +6,10 @@
   <a href="README.md">English</a> · <b>Português (BR)</b>
 </p>
 
+<p align="center">
+  <a href="https://discord.gg/SXQUE52ckJ"><b>Entre no Discord do VITA</b></a>
+</p>
+
 ## VITA
 
 O VITA é uma plataforma experimental de multiplayer para Windows: servidor em C++20, gamemodes em C# e JavaScript, lista de servidores e um launcher para os jogadores.
