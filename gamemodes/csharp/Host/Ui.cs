@@ -5,6 +5,13 @@ namespace Vita.Server;
 
 public enum UiAnchor { TopLeft, Top, TopRight, Left, Center, Right, BottomLeft, Bottom, BottomRight }
 public enum UiNotice { Info, Success, Warning, Error }
+/// <summary>The game's own message types. Toast: card at the top right, queued by the game. Ticker: lines on the right,
+/// stacked. Help: box at the top left. Big: large text at the top centre. Badge: label at the top centre. Alert: red
+/// label at the top centre. Corner: line at the bottom right. Panel: takes the bottom third and dims the game.
+/// Notice: white label at the top centre. Score: "+amount text" near the middle of the screen.</summary>
+public enum HudStyle { Toast, Ticker, Help, Big, Badge, Alert, Corner, Panel, Notice, Score }
+/// <summary>Gamepad buttons the game can show on a prompt.</summary>
+public enum HudButton { A, B, X, Y, Lt, Rt, Up, Down, Left, Right }
 public enum UiEventKind { Click, Submit, Close }
 
 /// <summary>Something the player did on an open screen. Value is the text typed in an input (Submit only).
@@ -104,19 +111,87 @@ public sealed class UiScreen
     internal static double CheckNumber(double v) => double.IsFinite(v) && Math.Abs(v) <= 1e9 ? v : throw new ArgumentOutOfRangeException(nameof(v));
 }
 
+internal interface INativeUi
+{
+    string Id { get; }
+    bool Accepts(UiEvent e);
+    Task Run(Player player, UiEvent e);
+}
+
+/// <summary>A button prompt drawn by the game. holdMs 0 is a tap; otherwise 100 to 10000. The button also keeps its normal
+/// function in the game.</summary>
+public sealed class HudPrompt : INativeUi
+{
+    private readonly Func<Player, Task>? _onPress;
+    public HudPrompt(string id, HudButton button, string text, Func<Player, Task>? onPress = null, int holdMs = 0)
+    {
+        if (holdMs != 0 && holdMs is < 100 or > 10000) throw new ArgumentOutOfRangeException(nameof(holdMs));
+        if (id.StartsWith("menu-", StringComparison.Ordinal)) throw new ArgumentException("ids starting with menu- are reserved", nameof(id));
+        (Id, Button, Text, HoldMs, _onPress) = (UiScreen.CheckId(id), button, UiScreen.CheckText(text, 60), holdMs, onPress);
+    }
+    public string Id { get; }
+    public HudButton Button { get; }
+    public string Text { get; }
+    public int HoldMs { get; }
+    bool INativeUi.Accepts(UiEvent e) => e.Kind == UiEventKind.Click && e.Element == "prompt" && e.Value == "";
+    Task INativeUi.Run(Player player, UiEvent e) => _onPress?.Invoke(player) ?? Task.CompletedTask;
+}
+
+/// <summary>A list drawn in the game's help box and driven by the D-pad: up and down move, right selects, B closes.
+/// It stays open after a selection. One at a time per player; 1 to 32 items.</summary>
+public sealed class HudMenu : INativeUi
+{
+    public const int MaxItems = 32;
+    private readonly Dictionary<string, Func<Player, Task>?> _handlers = new();
+    private readonly List<object> _items = [];
+    private Func<Player, Task>? _closed;
+    private Dictionary<string, string> _labels = new();
+
+    public HudMenu(string id, string title) => (Id, Title) = (UiScreen.CheckId(id), UiScreen.CheckText(title, 40));
+    public string Id { get; }
+    public string Title { get; }
+    public HudMenu Item(string id, string text, Func<Player, Task>? onSelect = null)
+    {
+        if (_items.Count >= MaxItems) throw new InvalidOperationException("too many items");
+        if (!_handlers.TryAdd(UiScreen.CheckId(id), onSelect)) throw new ArgumentException($"duplicate item id: {id}");
+        _items.Add(new { id, text = UiScreen.CheckText(text, 40) });
+        return this;
+    }
+    /// <summary>Texts of the four prompts, up to 30 characters.</summary>
+    public HudMenu Labels(string up = "Previous", string down = "Next", string select = "Select", string close = "Close")
+    {
+        _labels = new() { ["up"] = UiScreen.CheckText(up, 30), ["down"] = UiScreen.CheckText(down, 30),
+            ["right"] = UiScreen.CheckText(select, 30), ["b"] = UiScreen.CheckText(close, 30) };
+        return this;
+    }
+    /// <summary>The player closed it. Not called for HideMenuAsync.</summary>
+    public HudMenu OnClosed(Func<Player, Task> handler) { _closed = handler; return this; }
+    internal object Frame() => _items.Count == 0 ? throw new InvalidOperationException("a menu needs items")
+        : new { id = Id, title = Title, items = _items, labels = _labels };
+    bool INativeUi.Accepts(UiEvent e) => e.Value == "" &&
+        (e.Kind == UiEventKind.Close ? e.Element == "" : e.Kind == UiEventKind.Click && _handlers.ContainsKey(e.Element));
+    Task INativeUi.Run(Player player, UiEvent e) => e.Kind == UiEventKind.Close
+        ? _closed?.Invoke(player) ?? Task.CompletedTask
+        : _handlers[e.Element]?.Invoke(player) ?? Task.CompletedTask;
+}
+
 /// <summary>Screens on one player's game. Needs an adapter with the ui.* operations (Player.Supports("ui.show")).</summary>
 public sealed class PlayerUi
 {
     private readonly Player _player;
     internal readonly Dictionary<string, UiScreen> Open = new();
+    internal readonly Dictionary<string, INativeUi> Native = new();
     internal PlayerUi(Player player) => _player = player;
 
     public bool IsAvailable => _player.Supports("ui.show");
+    /// <summary>The client can show NotifyAsync. Does not depend on the overlay window used by screens.</summary>
+    public bool CanNotify => _player.Supports("ui.notify");
     public bool IsOpen(string screenId) => Open.ContainsKey(screenId);
 
     /// <summary>Shows the screen, replacing one with the same id.</summary>
     public async Task ShowAsync(UiScreen screen)
     {
+        if (Native.ContainsKey(screen.Id)) throw new ArgumentException($"id in use: {screen.Id}");
         // Registered first: the player may click before the result frame arrives.
         var previous = Open.GetValueOrDefault(screen.Id);
         Open[screen.Id] = screen;
@@ -148,9 +223,108 @@ public sealed class PlayerUi
     public async Task ClearAsync()
     {
         Open.Clear();
+        Native.Clear();
         await _player.CommandAsync("ui.clear");
     }
-    /// <summary>Temporary message in the corner; seconds 1 to 30.</summary>
+    /// <summary>The client can show MessageAsync and SpinnerAsync.</summary>
+    public bool CanMessage => _player.Supports("ui.message");
+    public bool CanPrompt => _player.Supports("ui.prompt");
+    public bool CanMenu => _player.Supports("ui.menu");
+    /// <summary>A message drawn by the game's own HUD; seconds 1 to 30. text up to 300 characters, with line breaks on Help
+    /// and Panel. title (up to 80) is for Toast, Big and Panel; detail (up to 80) for Big and Score; icon, the name of a game
+    /// texture such as contact_default, for Toast; color (#rrggbb, of the text) for Toast, Ticker, Help, Corner, Panel and
+    /// Score; amount is required by Score. Returns an id for CancelMessageAsync.</summary>
+    public async Task<int> MessageAsync(HudStyle style, string text, string? title = null, string? detail = null, double seconds = 5,
+        string? icon = null, string? color = null, int? amount = null)
+    {
+        if (icon is not null && style != HudStyle.Toast) throw new ArgumentException($"{style} has no icon", nameof(icon));
+        if (color is not null && style is HudStyle.Big or HudStyle.Badge or HudStyle.Alert or HudStyle.Notice) throw new ArgumentException($"{style} has no color", nameof(color));
+        if ((amount is not null) != (style == HudStyle.Score)) throw new ArgumentException("amount is for Score", nameof(amount));
+        if (amount is { } n && Math.Abs((long)n) > 999_999_999) throw new ArgumentOutOfRangeException(nameof(amount));
+        if (title is not null && style is not (HudStyle.Toast or HudStyle.Big or HudStyle.Panel)) throw new ArgumentException($"{style} has no title", nameof(title));
+        if (detail is not null && style is not (HudStyle.Big or HudStyle.Score)) throw new ArgumentException($"{style} has no detail", nameof(detail));
+        var f = new Dictionary<string, object> { ["style"] = style.ToString().ToLowerInvariant(), ["text"] = UiScreen.CheckText(text, 300), ["seconds"] = Math.Clamp(seconds, 1, 30) };
+        if (title is not null) f["title"] = UiScreen.CheckText(title, 80);
+        if (detail is not null) f["detail"] = UiScreen.CheckText(detail, 80);
+        if (icon is not null) f["icon"] = CheckName(icon);
+        if (color is not null) f["color"] = UiScreen.CheckColor(color);
+        if (amount is { } a) f["amount"] = a;
+        return (await _player.CommandAsync("ui.message", f)).GetProperty("id").GetInt32();
+    }
+    /// <summary>Removes a message still shown or queued.</summary>
+    public Task CancelMessageAsync(HudStyle style, int id) =>
+        _player.CommandAsync("ui.message_cancel", new { style = style.ToString().ToLowerInvariant(), id });
+    internal static string CheckName(string name) => Regex.IsMatch(name, "^[a-z0-9_]{1,64}\\z", RegexOptions.CultureInvariant)
+        ? name : throw new ArgumentException("names use 1 to 64 of a-z 0-9 _", nameof(name));
+
+    private async Task ShowNativeAsync(INativeUi ui, string op, object frame)
+    {
+        if (Open.ContainsKey(ui.Id)) throw new ArgumentException($"id in use: {ui.Id}");
+        var previous = Native.GetValueOrDefault(ui.Id);
+        Native[ui.Id] = ui;
+        try { await _player.CommandAsync(op, frame); }
+        catch (CommandException)
+        {
+            if (Native.GetValueOrDefault(ui.Id) == ui)
+            {
+                if (previous is null) Native.Remove(ui.Id); else Native[ui.Id] = previous;
+            }
+            throw;
+        }
+    }
+    /// <summary>Shows a button prompt, replacing one with the same id. Up to 8, counting the four of a menu.</summary>
+    public Task ShowPromptAsync(HudPrompt prompt) => ShowNativeAsync(prompt, "ui.prompt",
+        new { id = prompt.Id, text = prompt.Text, button = prompt.Button.ToString().ToLowerInvariant(), hold = prompt.HoldMs });
+    public async Task HidePromptAsync(string id)
+    {
+        Native.Remove(id);
+        await _player.CommandAsync("ui.prompt_hide", new { id });
+    }
+    /// <summary>Opens a menu, closing the one that was open.</summary>
+    public Task ShowMenuAsync(HudMenu menu)
+    {
+        foreach (var other in Native.Values.OfType<HudMenu>().Where(m => m.Id != menu.Id).ToList()) Native.Remove(other.Id);
+        return ShowNativeAsync(menu, "ui.menu", menu.Frame());
+    }
+    public async Task HideMenuAsync()
+    {
+        foreach (var menu in Native.Values.OfType<HudMenu>().ToList()) Native.Remove(menu.Id);
+        await _player.CommandAsync("ui.menu_hide");
+    }
+    /// <summary>The game's busy spinner, bottom right, until HideSpinnerAsync. text up to 60 characters.</summary>
+    public Task SpinnerAsync(string text) => _player.CommandAsync("ui.spinner", new { text = UiScreen.CheckText(text, 60) });
+    public Task HideSpinnerAsync() => _player.CommandAsync("ui.spinner", new { text = "" });
+    /// <summary>Temporary message on the game's own HUD, where it shows objectives; seconds 1 to 30. One at a time:
+    /// a new message replaces the previous one. The game draws every kind the same way.</summary>
     public Task NotifyAsync(string text, UiNotice kind = UiNotice.Info, double seconds = 5) =>
         _player.CommandAsync("ui.notify", new { text = UiScreen.CheckText(text, 200), kind = kind.ToString().ToLowerInvariant(), seconds = Math.Clamp(seconds, 1, 30) });
+}
+
+public enum BlipStyle { Friendly, Objective, Companion, Mission, Neutral }
+
+/// <summary>An icon on one player's map. At most 64 per player.</summary>
+public sealed class Blip
+{
+    private readonly Player _player;
+    internal Blip(Player player, long handle) => (_player, Handle) = (player, handle);
+    public long Handle { get; }
+    public Task MoveAsync(Pose to) => UpdateAsync(new() { ["x"] = to.X, ["y"] = to.Y, ["z"] = to.Z });
+    public Task SetNameAsync(string name) => UpdateAsync(Look(new(), name, null, null));
+    public Task SetSpriteAsync(string sprite) => UpdateAsync(Look(new(), null, sprite, null));
+    public Task SetScaleAsync(float scale) => UpdateAsync(Look(new(), null, null, scale));
+    public Task DeleteAsync() => _player.CommandAsync("blip.delete", new { handle = Handle });
+
+    private Task UpdateAsync(Dictionary<string, object> f)
+    {
+        f["handle"] = Handle;
+        return _player.CommandAsync("blip.update", f);
+    }
+    internal static string Name(BlipStyle style) => style.ToString().ToLowerInvariant();
+    internal static Dictionary<string, object> Look(Dictionary<string, object> f, string? name, string? sprite, float? scale)
+    {
+        if (name is not null) f["name"] = UiScreen.CheckText(name, 60);
+        if (sprite is not null) f["sprite"] = PlayerUi.CheckName(sprite);
+        if (scale is { } s) f["scale"] = s is >= 0.1f and <= 5 ? s : throw new ArgumentOutOfRangeException(nameof(scale));
+        return f;
+    }
 }

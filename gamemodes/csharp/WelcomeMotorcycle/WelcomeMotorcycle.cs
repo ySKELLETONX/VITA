@@ -43,7 +43,7 @@ public sealed class WelcomeMotorcycle : GameScript
 
     private async Task NotifyAsync(Player player)
     {
-        if (!player.Ui.IsAvailable || !_notified.Add(player.Id)) return;
+        if (!player.Ui.CanNotify || !_notified.Add(player.Id)) return;
         try { await player.Ui.NotifyAsync(Welcome, UiNotice.Success, 8); }
         catch (CommandException e)
         {

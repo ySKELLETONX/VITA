@@ -138,6 +138,13 @@ public sealed class Player
         var r = await CommandAsync("vehicle.create", new { model = $"0x{modelHash:x16}", x = at.X, y = at.Y, z = at.Z, heading = at.Heading });
         return new(this, r.GetProperty("handle").GetInt64());
     }
+    /// <summary>Puts an icon on this player's map only, removed when the player leaves. Style sets its color and look; sprite
+    /// is the name of a game icon, such as blip_car; name appears on the map.</summary>
+    public async Task<Blip> CreateBlipAsync(BlipStyle style, Pose at, string? name = null, string? sprite = null, float? scale = null)
+    {
+        var r = await CommandAsync("blip.create", Blip.Look(new() { ["style"] = Blip.Name(style), ["x"] = at.X, ["y"] = at.Y, ["z"] = at.Z }, name, sprite, scale));
+        return new(this, r.GetProperty("handle").GetInt64());
+    }
     /// <summary>
     /// Calls a script native of the supported build by its hash (NativeHash) in this player's game. Arguments are
     /// checked against NativeInfo: a mismatch throws ArgumentException, and a native the bridge never runs throws

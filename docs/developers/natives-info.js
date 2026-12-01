@@ -49,6 +49,7 @@ window.VITA_INFO = {
       ["GetMissionsAsync()", "Task<MissionState>", "live", ["Hashes de conteúdo e telemetria ativos; somente leitura.", "Active content and telemetry hashes; read-only.", "Хеши активного контента и телеметрии; только чтение."], "mission.state"],
       ["CreateNpcAsync(Pose at, ulong? model = null)", "Task<Npc>", "live", ["Cria um NPC só no jogo deste jogador; sem modelo, usa o do próprio jogador.", "Creates an NPC only in this player's game; with no model, the player's own.", "Создаёт NPC только в игре этого игрока; без модели — модель самого игрока."], "npc.create"],
       ["CreateVehicleAsync(ulong modelHash, Pose at)", "Task<Vehicle>", "live", ["Cria um veículo de qualquer modelo.", "Creates a vehicle of any model.", "Создаёт транспорт любой модели."], "vehicle.create"],
+      ["CreateBlipAsync(BlipStyle style, Pose at, string? name = null, string? sprite = null, float? scale = null)", "Task<Blip>", "live", ["Ícone no mapa só deste jogador, com nome. Até 64.", "Icon on this player's map only, with a name. Up to 64.", "Значок на карте только этого игрока, с именем. До 64."], "blip.create"],
       ["CallNativeAsync(ulong hash, params object?[] args)", "Task<NativeResult>", "live", ["Chama uma native pelo hash (NativeHash) ou pelo nome, com os tipos conferidos. Exige --allow-natives e pode derrubar o jogo.", "Calls a native by hash (NativeHash) or by name, with its types checked. Requires --allow-natives and can crash the game.", "Вызывает натив по хешу (NativeHash) или имени с проверкой типов. Нужен --allow-natives; может обрушить игру."], "native.call"]
     ] },
     { ns: "NativeInfo", items: [
@@ -109,6 +110,13 @@ window.VITA_INFO = {
       ["SetHealthAsync(int health)", "Task", "live", ["Define a vida de um NPC. Veículos e vida 0 exigem --allow-unverified.", "Sets an NPC's health. Vehicles and health 0 require --allow-unverified.", "Задаёт здоровье NPC. Для транспорта и 0 нужен --allow-unverified."], "entity.set_health"],
       ["DeleteAsync()", "Task", "live", ["Remove a entidade; um veículo precisa estar vazio.", "Removes the entity; a vehicle must be empty.", "Удаляет объект; транспорт должен быть пуст."], "entity.delete"]
     ] },
+    { ns: "Blip", items: [
+      ["MoveAsync(Pose to)", "Task", "live", ["Move o ícone.", "Moves the icon.", "Перемещает значок."], "blip.update"],
+      ["SetNameAsync(string name)", "Task", "live", ["Muda o nome no mapa.", "Changes the name on the map.", "Меняет имя на карте."], "blip.update"],
+      ["SetSpriteAsync(string sprite)", "Task", "live", ["Muda o ícone, pelo nome.", "Changes the icon, by name.", "Меняет значок по имени."], "blip.update"],
+      ["SetScaleAsync(float scale)", "Task", "live", ["Escala de 0,1 a 5.", "Scale from 0.1 to 5.", "Масштаб от 0,1 до 5."], "blip.update"],
+      ["DeleteAsync()", "Task", "live", ["Remove o ícone.", "Removes the icon.", "Удаляет значок."], "blip.delete"]
+    ] },
     { ns: "UiScreen", items: [
       ["UiScreen(string id, UiAnchor anchor = UiAnchor.Center, int width = 360, bool interactive = false, string? title = null)", "UiScreen", "sim", ["Painel sobre o jogo, com até 24 elementos e 3.072 bytes de JSON. Largura de 120 a 900. Interativo captura mouse e teclado; Esc sempre fecha.", "Panel over the game, with up to 24 elements and 3,072 bytes of JSON. Width 120 to 900. Interactive screens take mouse and keyboard; Esc always closes them.", "Панель поверх игры: до 24 элементов и 3072 байт JSON. Ширина 120–900. Интерактивный экран захватывает мышь и клавиатуру; Esc всегда закрывает."]],
       ["Text(string id, string text, int size = 16, string? color = null)", "UiScreen", "sim", ["Texto de 1 a 300 caracteres; tamanho de 10 a 40; cor #rrggbb.", "Text of 1 to 300 characters; size 10 to 40; color #rrggbb.", "Текст 1–300 символов; размер 10–40; цвет #rrggbb."]],
@@ -119,13 +127,25 @@ window.VITA_INFO = {
     ] },
     { ns: "Player.Ui", items: [
       ["IsAvailable", "bool", "sim", ["O cliente anunciou ui.show.", "The client announced ui.show.", "Клиент объявил ui.show."]],
+      ["CanNotify", "bool", "live", ["O cliente anunciou ui.notify.", "The client announced ui.notify.", "Клиент объявил ui.notify."]],
+      ["CanMessage", "bool", "live", ["O cliente anunciou ui.message.", "The client announced ui.message.", "Клиент объявил ui.message."]],
+      ["MessageAsync(HudStyle style, string text, string? title = null, string? detail = null, double seconds = 5, string? icon = null, string? color = null, int? amount = null)", "Task<int>", "live", ["Mensagem do HUD do próprio jogo: Toast, Ticker, Help, Big, Badge, Alert, Corner, Panel, Notice ou Score. Ícone em Toast; cor em Toast, Ticker, Help, Corner, Panel e Score; amount em Score. Devolve o id para cancelar.", "Message on the game's own HUD: Toast, Ticker, Help, Big, Badge, Alert, Corner, Panel, Notice or Score. Icon on Toast; color on Toast, Ticker, Help, Corner, Panel and Score; amount on Score. Returns the id to cancel it.", "Сообщение в HUD самой игры: Toast, Ticker, Help, Big, Badge, Alert, Corner, Panel, Notice или Score. Значок — для Toast; цвет — для Toast, Ticker, Help, Corner, Panel и Score; amount — для Score. Возвращает id для отмены."], "ui.message"],
+      ["CancelMessageAsync(HudStyle style, int id)", "Task", "live", ["Retira uma mensagem mostrada ou na fila.", "Removes a message shown or queued.", "Убирает показанное или ожидающее сообщение."], "ui.message_cancel"],
+      ["ShowPromptAsync(HudPrompt prompt)", "Task", "live", ["Prompt de botão desenhado pelo jogo; toque ou segurar. Até 8.", "Button prompt drawn by the game; tap or hold. Up to 8.", "Подсказка кнопки, нарисованная игрой; нажатие или удержание. До 8."], "ui.prompt"],
+      ["HidePromptAsync(string id)", "Task", "live", ["Retira um prompt.", "Removes a prompt.", "Убирает подсказку."], "ui.prompt_hide"],
+      ["ShowMenuAsync(HudMenu menu)", "Task", "live", ["Menu na caixa de ajuda do jogo, com os direcionais e B. Um por vez.", "Menu in the game's help box, with the D-pad and B. One at a time.", "Меню в рамке подсказки игры: крестовина и B. Одно за раз."], "ui.menu"],
+      ["HideMenuAsync()", "Task", "live", ["Fecha o menu sem chamar OnClosed.", "Closes the menu without calling OnClosed.", "Закрывает меню без вызова OnClosed."], "ui.menu_hide"],
+      ["CanPrompt", "bool", "live", ["O cliente anunciou ui.prompt.", "The client announced ui.prompt.", "Клиент объявил ui.prompt."]],
+      ["CanMenu", "bool", "live", ["O cliente anunciou ui.menu.", "The client announced ui.menu.", "Клиент объявил ui.menu."]],
+      ["SpinnerAsync(string text)", "Task", "live", ["Indicador de espera do jogo, até HideSpinnerAsync. Até 60 caracteres.", "The game's busy spinner, until HideSpinnerAsync. Up to 60 characters.", "Индикатор ожидания игры до HideSpinnerAsync. До 60 символов."], "ui.spinner"],
+      ["HideSpinnerAsync()", "Task", "live", ["Esconde o indicador de espera.", "Hides the busy spinner.", "Скрывает индикатор ожидания."], "ui.spinner"],
       ["IsOpen(string screenId)", "bool", "sim", ["A tela está aberta.", "The screen is open.", "Экран открыт."]],
       ["ShowAsync(UiScreen screen)", "Task", "sim", ["Mostra uma tela sobre o jogo, trocando a de mesmo id.", "Shows a screen over the game, replacing one with the same id.", "Показывает экран поверх игры, заменяя экран с тем же id."], "ui.show"],
       ["SetTextAsync(string screenId, string elementId, string text)", "Task", "sim", ["Altera o texto de um elemento.", "Changes an element's text.", "Меняет текст элемента."], "ui.update"],
       ["SetProgressAsync(string screenId, string elementId, double value)", "Task", "sim", ["Altera uma barra de progresso.", "Changes a progress bar.", "Меняет индикатор выполнения."], "ui.update"],
       ["HideAsync(string screenId)", "Task", "sim", ["Fecha uma tela.", "Closes a screen.", "Закрывает экран."], "ui.hide"],
       ["ClearAsync()", "Task", "sim", ["Fecha todas as telas.", "Closes all screens.", "Закрывает все экраны."], "ui.clear"],
-      ["NotifyAsync(string text, UiNotice kind = UiNotice.Info, double seconds = 5)", "Task", "sim", ["Aviso temporário, de 1 a 30 segundos.", "Temporary notice, 1 to 30 seconds.", "Временное уведомление, 1–30 секунд."], "ui.notify"]
+      ["NotifyAsync(string text, UiNotice kind = UiNotice.Info, double seconds = 5)", "Task", "live", ["Aviso no HUD do próprio jogo, de 1 a 30 segundos; um por vez. O tipo não muda a aparência.", "Notice on the game's own HUD, 1 to 30 seconds; one at a time. The kind does not change its look.", "Уведомление в HUD самой игры, 1–30 секунд; по одному. Тип не меняет вид."], "ui.notify"]
     ] }
   ],
 

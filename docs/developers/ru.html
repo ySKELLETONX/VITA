@@ -429,9 +429,9 @@ public override Task OnPlayerDamageAsync(Player victim, Player? attacker, int am
         <section class="doc-section" id="ui" data-title="Хост: интерфейс (UI)">
           <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
           <h2>Интерфейс на экране игрока</h2>
-          <p>Скрипт рисует панели, меню и уведомления на экране игрока через <code>player.Ui</code>. Мост открывает поверх игры окно, пропускающее мышь; оно не читает и не изменяет память игры. Каждый игрок видит только свои экраны.</p>
+          <p>Скрипт рисует на экране игрока через <code>player.Ui</code>: сообщения — в HUD самой игры, панели и меню — в окне поверх неё. Окно пропускает мышь и не читает и не изменяет память игры. Каждый игрок видит только свои экраны.</p>
           <p><img src="./ui-exemplo.png" alt="Пример: HUD слева внизу, меню в центре и уведомление справа вверху" width="1280" height="720" loading="lazy" style="max-width:100%;height:auto"></p>
-          <p class="note">Настоящие окна оверлея на тестовом фоне, без игры.</p>
+          <p class="note">Настоящие окна оверлея на тестовом фоне, без игры. Уведомления теперь появляются в HUD игры, а не как в углу изображения.</p>
           <div class="code-block"><div class="code-head"><span>Меню с кнопкой и полем</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>var menu = new UiScreen("garage", UiAnchor.Center, 380, interactive: true, title: "Garagem")
     .Text("saldo", "Saldo: $ 1.500")
     .Input("placa", "Placa", 8, async (p, e) =&gt;
@@ -460,13 +460,66 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
             <tr><td><code>Ui.ShowAsync(screen)</code></td><td>Показывает или заменяет экран с тем же <code>id</code>. До 8 экранов и 24 элементов на экран.</td></tr>
             <tr><td><code>Ui.SetTextAsync, Ui.SetProgressAsync</code></td><td>Изменяет элемент. Нет элемента: <code>unknown_element</code>.</td></tr>
             <tr><td><code>Ui.HideAsync(id), Ui.ClearAsync()</code></td><td>Закрывает один экран или все.</td></tr>
-            <tr><td><code>Ui.NotifyAsync(text, kind, seconds)</code></td><td>Уведомление на 1–30 с; до 5 одновременно.</td></tr>
+            <tr><td><code>Ui.NotifyAsync(text, kind, seconds)</code></td><td>Уведомление на 1–30 с в HUD самой игры (строка цели). По одному: новое заменяет предыдущее. Окно экранов не используется: проверяйте <code>Ui.CanNotify</code>.</td></tr>
+            <tr><td><code>Ui.MessageAsync, Ui.SpinnerAsync</code></td><td>Сообщения в HUD игры, ниже. Проверяйте <code>Ui.CanMessage</code>.</td></tr>
             <tr><td><code>OnUiEventAsync(player, e)</code></td><td>Каждое принятое событие, помимо обработчика элемента.</td></tr>
           </tbody></table></div>
           <p class="note">Идентификаторы: от 1 до 32 символов из <code>a-z0-9_-</code>. Описание экрана — до 3072 байт JSON. При перезапуске хоста открытые экраны удаляются.</p>
           <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Вводу игрока нельзя доверять</strong><p>Сервер отбрасывает события, не соответствующие открытому экрану, но <code>e.Value</code> и нажатия приходят с компьютера игрока. Проверяйте баланс, права и расстояние в скрипте.</p></div></div>
-          <p>Нужны <code>vita_bridge.py --engine-teleport</code> на v7 или v8, Windows и игра в окне или без рамки. <code>VITA_UI=0</code> отключает. Свои ошибки: <code>ui_unavailable</code>, <code>ui_failed</code>, <code>limit</code>. Оверлей проверен без игры; поверх GTA VI с мышью и клавиатурой — ещё нет.</p>
-          <div class="end-links"><a href="../../gamemodes/csharp/UiDemo/UiDemo.cs">Полный пример: UiDemo</a></div>
+          <p>Нужны <code>vita_bridge.py --engine-teleport</code> на v7 или v8, Windows и игра в окне или без рамки. <code>VITA_UI=0</code> отключает экраны, но не сообщения HUD. Свои ошибки: <code>ui_unavailable</code>, <code>ui_failed</code>, <code>limit</code>. Оверлей проверен без игры; поверх GTA VI с мышью и клавиатурой — ещё нет.</p>
+          <h3>Сообщения в HUD игры</h3>
+          <p><code>player.Ui.MessageAsync</code> использует собственные типы сообщений GTA VI, без отдельного окна. Игра сама рисует их, ставит в очередь и убирает по истечении времени. Каждый игрок видит только свои.</p>
+          <div class="code-block"><div class="code-head"><span>Сообщения игры</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>if (player.Ui.CanMessage)
+{
+    await player.Ui.MessageAsync(HudStyle.Toast, $"{player.Name} entrou", title: "VITA", seconds: 5);
+    await player.Ui.MessageAsync(HudStyle.Help, "Use /moto para criar uma moto.");
+    await player.Ui.MessageAsync(HudStyle.Big, "CORRIDA", title: "Sala amigos", detail: "3 voltas", seconds: 4);
+
+    await player.Ui.SpinnerAsync("Carregando…");
+    await player.Ui.HideSpinnerAsync();
+}</code></pre></div>
+          <div class="table-wrap"><table><thead><tr><th>Стиль</th><th>Где появляется</th><th>Тексты</th></tr></thead><tbody>
+            <tr><td><code>HudStyle.Toast</code></td><td>Карточка справа вверху; несколько встают в очередь. Без заголовка — только строка текста.</td><td><code>text</code>, <code>title</code></td></tr>
+            <tr><td><code>HudStyle.Ticker</code></td><td>Строка справа; несколько складываются стопкой.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Help</code></td><td>Рамка слева вверху, с переносом строк.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Big</code></td><td>Крупные буквы вверху по центру: заголовок сверху, подробность снизу.</td><td><code>text</code>, <code>title</code>, <code>detail</code></td></tr>
+            <tr><td><code>HudStyle.Badge</code></td><td>Тёмная метка вверху по центру.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Alert</code></td><td>Красная метка вверху по центру.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Corner</code></td><td>Строка в правом нижнем углу.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Panel</code></td><td>Занимает нижнюю треть и затемняет игру до конца времени.</td><td><code>text</code>, <code>title</code></td></tr>
+            <tr><td><code>HudStyle.Notice</code></td><td>Белая метка вверху по центру.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Score</code></td><td>Счётчик около середины экрана: <code>+100 текст</code>.</td><td><code>text</code>, <code>detail</code>, <code>amount</code></td></tr>
+          </tbody></table></div>
+          <p class="note"><code>text</code> — до 300 символов; <code>title</code> и <code>detail</code> — до 80; <code>seconds</code> — от 1 до 30. Переводы строк становятся пробелами, кроме <code>Help</code> и <code>Panel</code>, <code>~</code>, <code>&lt;</code> и <code>&gt;</code> заменяются. <code>SpinnerAsync(text)</code> (до 60 символов) показывает индикатор ожидания игры справа внизу до <code>HideSpinnerAsync()</code>; он исчезает, если мост завершается штатно. Результат означает, что игра приняла сообщение, а не что игрок его увидел. Во время паузы вызов может вернуть <code>game_timeout</code>, а сообщение появиться позже. Стили выполнены в GTA VI 01.12.2026, один клиент; нужен <code>--engine-teleport</code>, от <code>VITA_UI</code> не зависит.</p>
+          <h3>Подсказки кнопок, меню и значки на карте</h3>
+          <p>Всё здесь рисует сама игра. Проверяйте <code>Ui.CanPrompt</code>, <code>Ui.CanMenu</code> и <code>player.Supports("blip.create")</code>.</p>
+          <div class="code-block"><div class="code-head"><span>Без отдельного окна</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>await player.Ui.ShowPromptAsync(new HudPrompt("garage", HudButton.Up, "Abrir garagem", OpenAsync, holdMs: 800));
+
+Task OpenAsync(Player p) =&gt; p.Ui.ShowMenuAsync(new HudMenu("garage-menu", "Garagem")
+    .Labels("Anterior", "Próximo", "Escolher", "Fechar")
+    .Item("bike", "Moto", SpawnBikeAsync)
+    .Item("close", "Sair", q =&gt; q.Ui.HideMenuAsync())
+    .OnClosed(q =&gt; q.SendMessageAsync("Menu fechado")));
+
+var blip = await player.CreateBlipAsync(BlipStyle.Friendly, here, "Garagem VITA", "blip_car");
+await blip.MoveAsync(there);
+await blip.DeleteAsync();
+
+int id = await player.Ui.MessageAsync(HudStyle.Toast, "Sua moto chegou", title: "Garagem",
+    icon: "contact_default", color: "#ffd464");
+await player.Ui.CancelMessageAsync(HudStyle.Toast, id);
+await player.Ui.MessageAsync(HudStyle.Score, "VITA", amount: 100);</code></pre></div>
+          <div class="table-wrap"><table><thead><tr><th>Возможность</th><th>Правило</th></tr></thead><tbody>
+            <tr><td><code>HudPrompt(id, button, text, onPress, holdMs)</code></td><td>Кнопки <code>A, B, X, Y, Lt, Rt, Up, Down, Left, Right</code>. <code>holdMs</code> 0 — нажатие; иначе от 100 до 10 000. Текст до 60 символов; до 8 подсказок, считая четыре у меню. Кнопка сохраняет обычную функцию в игре.</td></tr>
+            <tr><td><code>HudMenu(id, title)</code></td><td>От 1 до 32 пунктов до 40 символов; заголовок до 40. ↑ и ↓ — выбор, → — подтвердить, B — закрыть. Одно за раз; после выбора остаётся открытым. Пока оно открыто, игра эти кнопки не использует.</td></tr>
+            <tr><td><code>Ui.HidePromptAsync(id), Ui.HideMenuAsync()</code></td><td>Убирают без вызова обработчика. <code>Ui.ClearAsync()</code> убирает всё, включая экраны.</td></tr>
+            <tr><td><code>player.CreateBlipAsync(style, pose, name, sprite, scale)</code></td><td>Стили <code>Friendly, Objective, Companion, Mission, Neutral</code>. <code>name</code> (до 60) виден на карте; <code>sprite</code> — значок игры: проверены <code>blip_car</code>, <code>blip_taxi</code> и <code>blip_helicopter</code>. Масштаб 0,1–5; до 64 на игрока. Видит только этот игрок.</td></tr>
+            <tr><td><code>Blip.MoveAsync, SetNameAsync, SetSpriteAsync, SetScaleAsync, DeleteAsync</code></td><td>Изменяют или удаляют значок. <code>game_rejected</code>: игра его уже удалила.</td></tr>
+            <tr><td><code>MessageAsync(…, icon, color, amount)</code></td><td><code>icon</code>: имя текстуры, только для <code>Toast</code> (проверены <code>contact_default</code>, <code>app_icon_phone</code>). <code>color</code>: <code>#rrggbb</code> текста для <code>Toast, Ticker, Help, Corner, Panel, Score</code>. <code>amount</code>: обязателен для <code>Score</code>. <code>Help</code> и <code>Panel</code> допускают перевод строки.</td></tr>
+            <tr><td><code>CancelMessageAsync(style, id)</code></td><td>Убирает сообщение; id возвращает <code>MessageAsync</code>.</td></tr>
+          </tbody></table></div>
+          <p class="note">События идут тем же путём, что и у экранов: вызывают обработчик и <code>OnUiEventAsync</code> (<code>Screen</code> — id подсказки или меню; <code>Element</code> — <code>prompt</code> или id пункта) и приходят с компьютера игрока: проверяйте правила в скрипте. Кнопка, уже нажатая при появлении подсказки, не считается. Подсказка на кнопке открытого меню: <code>busy</code>. Выполнено в GTA VI 01.12.2026, один клиент; пешком и в транспорте.</p>
+          <div class="end-links"><a href="../../gamemodes/csharp/UiDemo/UiDemo.cs">Полный пример: UiDemo</a><a href="../../gamemodes/csharp/HudDemo/HudDemo.cs">Пример: HudDemo</a><a href="../../gamemodes/csharp/MenuDemo/MenuDemo.cs">Пример: MenuDemo</a></div>
         </section>
 
         <section class="doc-section" id="natives" data-title="Хост: нативы">

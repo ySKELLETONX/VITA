@@ -25,8 +25,11 @@ import threading
 import time
 
 import native_call as nc
+from game_blips import MAX_BLIPS, STYLES as BLIP_STYLES, GameBlips
+from game_hud import STYLES as HUD, GameHud
+from game_prompts import BUTTONS, GameMenu, GamePrompts
 from puppet_ctl import engine_heading
-from vita_ui import UiError, UiProcess
+from vita_ui import UiError, UiProcess, hud_menu, hud_message, hud_prompt, ident, name as ui_name, notice, text as ui_text
 
 GET_ENTITY_HEALTH, SET_ENTITY_HEALTH, DAMAGE_PED = 0x3C09F50, 0x3C13BE0, 0x4BD88B0
 MAX_NPCS, MAX_VEHICLES, MAX_HEALTH, TIMEOUT, VEHICLE_TIMEOUT = 32, 16, 100_000, 5.0, 7.0
@@ -82,8 +85,19 @@ class EngineApi:
             self.ops["vehicle.create"] = self.vehicle_create
             self.ops["vehicle.seat"] = self.vehicle_seat
         self.ops["npc.weapon"] = self.npc_weapon
+        self.hud = GameHud(engine)
+        # HUD do próprio jogo
+        self.prompts = GamePrompts(engine, self.hud.calls)
+        self.menu, self.blips = GameMenu(self.hud, self.prompts), GameBlips(engine, self.hud.calls)
+        self.on_hud_event = lambda screen, element, kind: None
+        self.menu.on_event = lambda *e: self.on_hud_event(*e)
+        self.ops.update({"ui.notify": self.ui_notify, "ui.message": self.ui_message, "ui.message_cancel": self.ui_message_cancel,
+                         "ui.spinner": self.ui_spinner, "ui.prompt": self.ui_prompt, "ui.prompt_hide": self.ui_prompt_hide,
+                         "ui.menu": self.ui_menu, "ui.menu_hide": self.ui_menu_hide, "blip.create": self.blip_create,
+                         "blip.update": self.blip_update, "blip.delete": self.blip_delete})
         if ui is not None:
             self.ops.update(ui.ops)  # janela acima do jogo; não toca na memória dele
+        self.ops["ui.clear"] = self.ui_clear
         if allow_natives:
             if natives is None:
                 natives = nc.load()
@@ -108,6 +122,16 @@ class EngineApi:
         """Remove os NPCs criados por comandos (fim da sessão)."""
         for handle in list(self.handles):
             self.execute("entity.delete", {"handle": handle})
+        if self.hud.spinning:
+            self.execute("ui.spinner", {})
+        try:
+            self.menu.hide()
+            self.prompts.close()
+            self.blips.clear()
+        except (OSError, BlockingIOError):
+            pass  # jogo fechado ou ocupado
+        if self.hud.objective:
+            self.hud.clear_objective()
 
     # ---- apoio ------------------------------------------------------------
     def me(self):
@@ -303,6 +327,95 @@ class EngineApi:
             raise CommandError("occupied")
         self.check(self.vehicles.seat(self.me(), veh, seat))
 
+    def ui_notify(self, args):
+        message, seconds = notice(args)
+        self.on_hud(self.hud.message, message, seconds)
+
+    def ui_message(self, args):
+        style, texts, seconds, extra = hud_message(args)
+        self.on_hud(lambda timeout: self.hud.feed(style, texts, seconds, timeout, **extra))
+        return {"id": self.hud.last_id}
+
+    def ui_message_cancel(self, args):
+        if args.get("style") not in HUD:
+            raise CommandError("invalid_command")
+        ident_ = integer(args, "id", 1, 2**31 - 1)
+        self.on_hud(lambda timeout: self.hud.cancel(args["style"], ident_, timeout))
+
+    def ui_prompt(self, args):
+        key, label, button, hold = hud_prompt(args, BUTTONS)
+        if key.startswith("menu-"):
+            raise CommandError("invalid_command")
+        if self.menu.menu and button in GameMenu.LABELS:
+            raise CommandError("busy")
+        self.on_hud(lambda _t: self.prompts.show(key, label, button, hold, lambda: self.on_hud_event(key, "prompt", "click")))
+
+    def ui_prompt_hide(self, args):
+        key = ident(args.get("id"))
+        self.on_hud(lambda _t: self.prompts.hide(key))
+
+    def ui_menu(self, args):
+        menu, labels = hud_menu(args)
+        self.on_hud(lambda _t: self.menu.show(menu, labels))
+
+    def ui_menu_hide(self, _args):
+        self.on_hud(lambda _t: self.menu.hide())
+
+    def ui_clear(self, args):
+        if self.ui is not None:
+            self.ui.clear(args)
+        if self.menu.menu:
+            self.ui_menu_hide(args)
+        if self.prompts.shown:
+            self.on_hud(lambda _t: self.prompts.clear())
+
+    # ---- ícones do mapa ---------------------------------------------------
+    @staticmethod
+    def blip_look(args):
+        return {"name": None if args.get("name") is None else ui_text(args["name"], 60),
+                "sprite": None if args.get("sprite") is None else ui_name(args["sprite"]),
+                "scale": None if args.get("scale") is None else num(args, "scale", 0.1, 5)}
+
+    def blip_create(self, args):
+        if args.get("style") not in BLIP_STYLES:
+            raise CommandError("invalid_command")
+        at, look = point(args), self.blip_look(args)
+        if len(self.blips.blips) >= MAX_BLIPS:
+            raise CommandError("limit")
+        out = []
+        self.on_hud(lambda _t: out.append(self.blips.create(args["style"], at, **look)) or out[0])
+        return {"handle": out[0]}
+
+    def blip_handle(self, args):
+        handle = integer(args, "handle", 1, 2**53)
+        if handle not in self.blips.blips:
+            raise CommandError("invalid_handle")
+        return handle
+
+    def blip_update(self, args):
+        handle, look = self.blip_handle(args), self.blip_look(args)
+        at = point(args) if args.get("x") is not None else None
+        self.on_hud(lambda _t: self.blips.update(handle, at, **look))
+
+    def blip_delete(self, args):
+        handle = self.blip_handle(args)
+        self.on_hud(lambda _t: self.blips.delete(handle))
+
+    def ui_spinner(self, args):
+        self.on_hud(self.hud.spinner, ui_text(args.get("text", ""), 60, True))
+
+    def on_hud(self, show, *args):
+        self.me()
+        try:
+            shown = show(*args, TIMEOUT)
+        except BlockingIOError:
+            raise CommandError("game_busy") from None
+        if shown == "limit":
+            raise CommandError("limit")
+        if shown is None:
+            raise CommandError("game_timeout")  # jogo pausado: pode aparecer depois
+        self.check(shown)
+
     def native_call(self, args):
         entry = self.natives.get(int(args["hash"], 16))
         if entry is None:
@@ -370,6 +483,8 @@ class CommandWorker:
         self.closed = threading.Event()
         if api.ui is not None:
             api.ui.on_event = self.ui_event
+        api.on_hud_event = lambda screen, element, kind: self.ui_event(
+            {"screen": screen, "element": element, "kind": kind, "value": ""})
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 

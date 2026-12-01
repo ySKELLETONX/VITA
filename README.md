@@ -34,7 +34,7 @@ More: [architecture](docs/architecture.md) · [roadmap](docs/roadmap.md) · [tes
 | [`native/server`](native/server) | C++20 server: HTTP, WebSocket, rooms, simulation, SQLite and migrations |
 | [`native/scripting`](native/scripting) | Bridge between the server and the gamemode processes |
 | [`native/client`](native/client) | Game client contract (`Roster`, `GameAdapter`) and C++ diagnostic client |
-| [`gamemodes/csharp`](gamemodes/csharp) | C# host and runner, and examples: `Sandbox`, `UiDemo`, `PrivateLobby`, `FreeRoam` |
+| [`gamemodes/csharp`](gamemodes/csharp) | C# host and runner, and examples: `Sandbox`, `UiDemo`, `HudDemo`, `MenuDemo`, `PrivateLobby`, `FreeRoam` |
 | [`gamemodes/js`](gamemodes/js) | JavaScript runner and the `arena` example |
 | [`clients/launcher`](clients/launcher) | VITA Launcher (Tauri, Rust, React) |
 | [`clients/diagnostic`](clients/diagnostic) | Node.js diagnostic client; does not use the game |

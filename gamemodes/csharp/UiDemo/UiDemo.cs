@@ -46,7 +46,7 @@ public sealed class UiDemo : GameScript
     {
         var text = e.Value.Trim(); // player input: check before using
         if (text.Length == 0) return;
-        foreach (var other in Server.InRoom(player.Room).Where(p => p.Ui.IsAvailable))
+        foreach (var other in Server.InRoom(player.Room).Where(p => p.Ui.CanNotify))
             await Safe(other, () => other.Ui.NotifyAsync($"{player.Name}: {text}"));
     }
     private async Task Safe(Player player, Func<Task> action)

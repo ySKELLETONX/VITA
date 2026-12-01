@@ -29,6 +29,13 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaises(vita_ui.UiError, msg=change):
                 vita_ui.screen({**MENU, **change})
 
+    def test_notice(self):
+        self.assertEqual(vita_ui.notice({"text": "Olá", "kind": "info"}), ("Olá", 5))
+        for a in ({"text": "x", "kind": "fatal"}, {"text": "", "kind": "info"}, {"text": "x" * 201, "kind": "info"},
+                  {"text": "x", "kind": "info", "seconds": 31}, {"text": "x\x1b", "kind": "info"}):
+            with self.assertRaises(vita_ui.UiError, msg=a):
+                vita_ui.notice(a)
+
     def test_missing_process_is_reported(self):
         u = vita_ui.UiProcess(0, ["Z:/nao/existe.exe"])
         with self.assertRaisesRegex(vita_ui.UiError, "ui_unavailable"):
@@ -64,9 +71,6 @@ class OverlayTests(unittest.TestCase):
             ov.run({"op": "show", "screen": vita_ui.screen(hud)})
             style = vita_overlay.u32.GetWindowLongW(ov.panels["hud"].hwnd, vita_overlay.GWL_EXSTYLE)
             self.assertTrue(style & vita_overlay.TRANSPARENT and style & vita_overlay.NOACTIVATE)
-            for i in range(7):
-                ov.run({"op": "notify", "text": f"n{i}", "kind": "error", "seconds": 5})
-            self.assertEqual(len(ov.notices), 5)
             ov.closed("menu")
             ov.closed("menu")  # repetido não gera segundo evento
             self.assertEqual([(e["element"], e["kind"], e["value"]) for e in out],
@@ -86,7 +90,6 @@ class OverlayTests(unittest.TestCase):
         try:
             u.show(MENU)
             u.update({"screen": "menu", "element": "t", "text": "Olá, ação"})
-            u.notify({"text": "Aviso", "kind": "info", "seconds": 1})
             with self.assertRaisesRegex(vita_ui.UiError, "invalid_command"):
                 u.update({"screen": "menu", "element": "p", "text": "x"})
             for i in range(7):

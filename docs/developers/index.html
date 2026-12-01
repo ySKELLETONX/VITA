@@ -429,9 +429,9 @@ public override Task OnPlayerDamageAsync(Player victim, Player? attacker, int am
         <section class="doc-section" id="ui" data-title="Host: interface (UI)">
           <div class="section-kicker">HOST PERSISTENTE</div>
           <h2>Interface na tela do jogador</h2>
-          <p>O script desenha painéis, menus e avisos na tela do jogador com <code>player.Ui</code>. A ponte abre uma janela transparente ao mouse sobre o jogo; ela não lê nem escreve a memória dele. Cada jogador vê só as próprias telas.</p>
+          <p>O script desenha na tela do jogador com <code>player.Ui</code>: mensagens no HUD do próprio jogo, e painéis e menus numa janela sobre ele. A janela deixa passar o mouse e não lê nem escreve a memória do jogo. Cada jogador vê só as próprias telas.</p>
           <p><img src="./ui-exemplo.png" alt="Exemplo: HUD no canto inferior esquerdo, menu no centro e aviso no canto superior direito" width="1280" height="720" loading="lazy" style="max-width:100%;height:auto"></p>
-          <p class="note">Janelas reais da sobreposição sobre um fundo de teste, sem o jogo.</p>
+          <p class="note">Janelas reais da sobreposição sobre um fundo de teste, sem o jogo. Os avisos agora saem no HUD do jogo, não como no canto da imagem.</p>
           <div class="code-block"><div class="code-head"><span>Menu com botão e campo</span><button type="button" class="copy-button" aria-label="Copiar código">Copiar</button></div><pre><code>var menu = new UiScreen("garage", UiAnchor.Center, 380, interactive: true, title: "Garagem")
     .Text("saldo", "Saldo: $ 1.500")
     .Input("placa", "Placa", 8, async (p, e) =&gt;
@@ -460,13 +460,66 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
             <tr><td><code>Ui.ShowAsync(screen)</code></td><td>Mostra, ou substitui a de mesmo <code>id</code>. Até 8 telas e 24 elementos por tela.</td></tr>
             <tr><td><code>Ui.SetTextAsync, Ui.SetProgressAsync</code></td><td>Altera um elemento. Elemento inexistente: <code>unknown_element</code>.</td></tr>
             <tr><td><code>Ui.HideAsync(id), Ui.ClearAsync()</code></td><td>Fecha uma ou todas.</td></tr>
-            <tr><td><code>Ui.NotifyAsync(text, kind, seconds)</code></td><td>Aviso de 1 a 30 s; até 5 ao mesmo tempo.</td></tr>
+            <tr><td><code>Ui.NotifyAsync(text, kind, seconds)</code></td><td>Aviso de 1 a 30 s no HUD do próprio jogo (linha de objetivo). Um por vez: o novo substitui o anterior. Não usa a janela das telas: confira <code>Ui.CanNotify</code>.</td></tr>
+            <tr><td><code>Ui.MessageAsync, Ui.SpinnerAsync</code></td><td>Mensagens do HUD do jogo, abaixo. Confira <code>Ui.CanMessage</code>.</td></tr>
             <tr><td><code>OnUiEventAsync(player, e)</code></td><td>Todo evento aceito, além do handler do elemento.</td></tr>
           </tbody></table></div>
           <p class="note">Ids usam de 1 a 32 caracteres de <code>a-z0-9_-</code>. A definição da tela cabe em 3.072 bytes de JSON. Se o host reiniciar, as telas abertas são apagadas.</p>
           <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Entrada do jogador não é confiável</strong><p>O servidor descarta eventos que não correspondem a uma tela aberta, mas <code>e.Value</code> e os cliques vêm do computador do jogador. Confira saldo, permissão e distância no script.</p></div></div>
-          <p>Requer <code>vita_bridge.py --engine-teleport</code> em v7 ou v8, Windows e jogo em janela ou tela cheia sem borda. <code>VITA_UI=0</code> desliga. Erros próprios: <code>ui_unavailable</code>, <code>ui_failed</code>, <code>limit</code>. A sobreposição foi testada sem o jogo; sobre o GTA VI, com mouse e teclado, ainda não.</p>
-          <div class="end-links"><a href="../../gamemodes/csharp/UiDemo/UiDemo.cs">Exemplo completo: UiDemo</a></div>
+          <p>Requer <code>vita_bridge.py --engine-teleport</code> em v7 ou v8, Windows e jogo em janela ou tela cheia sem borda. <code>VITA_UI=0</code> desliga as telas, não as mensagens do HUD. Erros próprios: <code>ui_unavailable</code>, <code>ui_failed</code>, <code>limit</code>. A sobreposição foi testada sem o jogo; sobre o GTA VI, com mouse e teclado, ainda não.</p>
+          <h3>Mensagens do HUD do jogo</h3>
+          <p><code>player.Ui.MessageAsync</code> usa os tipos de mensagem do próprio GTA VI, sem janela extra. O jogo desenha, organiza a fila e apaga no tempo pedido. Cada jogador vê só as suas.</p>
+          <div class="code-block"><div class="code-head"><span>Mensagens nativas</span><button type="button" class="copy-button" aria-label="Copiar código">Copiar</button></div><pre><code>if (player.Ui.CanMessage)
+{
+    await player.Ui.MessageAsync(HudStyle.Toast, $"{player.Name} entrou", title: "VITA", seconds: 5);
+    await player.Ui.MessageAsync(HudStyle.Help, "Use /moto para criar uma moto.");
+    await player.Ui.MessageAsync(HudStyle.Big, "CORRIDA", title: "Sala amigos", detail: "3 voltas", seconds: 4);
+
+    await player.Ui.SpinnerAsync("Carregando…");
+    await player.Ui.HideSpinnerAsync();
+}</code></pre></div>
+          <div class="table-wrap"><table><thead><tr><th>Estilo</th><th>Onde aparece</th><th>Textos</th></tr></thead><tbody>
+            <tr><td><code>HudStyle.Toast</code></td><td>Cartão no alto à direita; vários entram em fila. Sem título, só a linha de texto.</td><td><code>text</code>, <code>title</code></td></tr>
+            <tr><td><code>HudStyle.Ticker</code></td><td>Linha à direita; várias se empilham.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Help</code></td><td>Caixa no alto à esquerda, com quebra de linha.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Big</code></td><td>Letras grandes no alto, ao centro: título acima, detalhe abaixo.</td><td><code>text</code>, <code>title</code>, <code>detail</code></td></tr>
+            <tr><td><code>HudStyle.Badge</code></td><td>Etiqueta escura no alto, ao centro.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Alert</code></td><td>Etiqueta vermelha no alto, ao centro.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Corner</code></td><td>Linha no canto inferior direito.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Panel</code></td><td>Ocupa o terço inferior e escurece o jogo até acabar o tempo.</td><td><code>text</code>, <code>title</code></td></tr>
+            <tr><td><code>HudStyle.Notice</code></td><td>Etiqueta branca no alto, ao centro.</td><td><code>text</code></td></tr>
+            <tr><td><code>HudStyle.Score</code></td><td>Contador perto do meio da tela: <code>+100 texto</code>.</td><td><code>text</code>, <code>detail</code>, <code>amount</code></td></tr>
+          </tbody></table></div>
+          <p class="note"><code>text</code> até 300 caracteres; <code>title</code> e <code>detail</code> até 80; <code>seconds</code> de 1 a 30. Quebras de linha viram espaço, salvo em <code>Help</code> e <code>Panel</code>, e <code>~</code>, <code>&lt;</code> e <code>&gt;</code> são trocados. <code>SpinnerAsync(text)</code> (até 60 caracteres) mostra o indicador de espera do jogo, no canto inferior direito, até <code>HideSpinnerAsync()</code>; some se a ponte encerrar de forma limpa. O resultado diz que o jogo aceitou a mensagem, não que o jogador a viu. Com o jogo pausado a chamada pode devolver <code>game_timeout</code> e aparecer depois. Os estilos foram executados no GTA VI em 01/12/2026, um cliente; exige <code>--engine-teleport</code> e não depende de <code>VITA_UI</code>.</p>
+          <h3>Prompts de botão, menu e ícones no mapa</h3>
+          <p>Tudo aqui é desenhado pelo próprio jogo. Confira <code>Ui.CanPrompt</code>, <code>Ui.CanMenu</code> e <code>player.Supports("blip.create")</code>.</p>
+          <div class="code-block"><div class="code-head"><span>Sem janela extra</span><button type="button" class="copy-button" aria-label="Copiar código">Copiar</button></div><pre><code>await player.Ui.ShowPromptAsync(new HudPrompt("garage", HudButton.Up, "Abrir garagem", OpenAsync, holdMs: 800));
+
+Task OpenAsync(Player p) =&gt; p.Ui.ShowMenuAsync(new HudMenu("garage-menu", "Garagem")
+    .Labels("Anterior", "Próximo", "Escolher", "Fechar")
+    .Item("bike", "Moto", SpawnBikeAsync)
+    .Item("close", "Sair", q =&gt; q.Ui.HideMenuAsync())
+    .OnClosed(q =&gt; q.SendMessageAsync("Menu fechado")));
+
+var blip = await player.CreateBlipAsync(BlipStyle.Friendly, here, "Garagem VITA", "blip_car");
+await blip.MoveAsync(there);
+await blip.DeleteAsync();
+
+int id = await player.Ui.MessageAsync(HudStyle.Toast, "Sua moto chegou", title: "Garagem",
+    icon: "contact_default", color: "#ffd464");
+await player.Ui.CancelMessageAsync(HudStyle.Toast, id);
+await player.Ui.MessageAsync(HudStyle.Score, "VITA", amount: 100);</code></pre></div>
+          <div class="table-wrap"><table><thead><tr><th>Recurso</th><th>Regra</th></tr></thead><tbody>
+            <tr><td><code>HudPrompt(id, button, text, onPress, holdMs)</code></td><td>Botões <code>A, B, X, Y, Lt, Rt, Up, Down, Left, Right</code>. <code>holdMs</code> 0 é toque; senão de 100 a 10.000. Texto até 60 caracteres; até 8 prompts, contando os quatro do menu. O botão continua com a função normal do jogo.</td></tr>
+            <tr><td><code>HudMenu(id, title)</code></td><td>1 a 32 itens de até 40 caracteres; título até 40. ↑ e ↓ navegam, → escolhe, B fecha. Um por vez; continua aberto depois da escolha. Enquanto aberto, o jogo não usa esses botões.</td></tr>
+            <tr><td><code>Ui.HidePromptAsync(id), Ui.HideMenuAsync()</code></td><td>Retiram sem chamar o handler. <code>Ui.ClearAsync()</code> retira tudo, inclusive telas.</td></tr>
+            <tr><td><code>player.CreateBlipAsync(style, pose, name, sprite, scale)</code></td><td>Estilos <code>Friendly, Objective, Companion, Mission, Neutral</code>. <code>name</code> (até 60) aparece no mapa; <code>sprite</code> é um ícone do jogo: <code>blip_car</code>, <code>blip_taxi</code> e <code>blip_helicopter</code> foram vistos. Escala de 0,1 a 5; até 64 por jogador. Só este jogador vê.</td></tr>
+            <tr><td><code>Blip.MoveAsync, SetNameAsync, SetSpriteAsync, SetScaleAsync, DeleteAsync</code></td><td>Alteram ou removem o ícone. <code>game_rejected</code>: o jogo já o removeu.</td></tr>
+            <tr><td><code>MessageAsync(…, icon, color, amount)</code></td><td><code>icon</code>: nome de textura, só em <code>Toast</code> (vistas: <code>contact_default</code>, <code>app_icon_phone</code>). <code>color</code>: <code>#rrggbb</code> do texto em <code>Toast, Ticker, Help, Corner, Panel, Score</code>. <code>amount</code>: obrigatório em <code>Score</code>. <code>Help</code> e <code>Panel</code> aceitam quebra de linha.</td></tr>
+            <tr><td><code>CancelMessageAsync(style, id)</code></td><td>Retira uma mensagem; o id é o retorno de <code>MessageAsync</code>.</td></tr>
+          </tbody></table></div>
+          <p class="note">Os eventos passam pelo mesmo caminho das telas: chamam o handler e <code>OnUiEventAsync</code> (<code>Screen</code> = id do prompt ou menu; <code>Element</code> = <code>prompt</code> ou id do item), e vêm do computador do jogador: confira as regras no script. Um botão já apertado quando o prompt aparece não conta. Prompt no mesmo botão de um menu aberto: <code>busy</code>. Executado no GTA VI em 01/12/2026, um cliente; a pé e em veículo.</p>
+          <div class="end-links"><a href="../../gamemodes/csharp/UiDemo/UiDemo.cs">Exemplo completo: UiDemo</a><a href="../../gamemodes/csharp/HudDemo/HudDemo.cs">Exemplo: HudDemo</a><a href="../../gamemodes/csharp/MenuDemo/MenuDemo.cs">Exemplo: MenuDemo</a></div>
         </section>
 
         <section class="doc-section" id="natives" data-title="Host: natives">

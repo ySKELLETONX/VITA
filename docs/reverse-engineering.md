@@ -451,3 +451,55 @@ Build `e95020b2…`. Fonte externa: NativeDB do [ScriptHook VI](https://github.c
 **Natives sem nome.** `tools/research/native_infer.py` deduz, sem executar, e mede cada método escondendo nomes conhecidos: (1) prefixo do nome interno, pela ordem alfabética dos handlers, em 1.924 (acerto independente, nos nomes "guide": 166 de 173 com uma palavra, 93 de 94 com duas); (2) comportamento exato de funções curtas, isto é, qual campo, bit ou global é lido ou gravado, em 201, das quais 19 devolvem um valor fixo e 25 são vazias: só travam e soltam o mutex (verbo coerente em 50 de 51 com nome); (3) mesmo campo ou global que uma native com nome, em 186 (mesmo namespace em 149 de 174); (4) assunto pelas funções internas em comum, provável em 1.544 (1.165 de 1.306) e possível em outras 1.080 (166 de 323); (5) textos que os scripts passam perto, em 376 (tabela `script_hashes.tsv` do ScriptHook VI); (6) textos e hashes com nome dentro do código, em 90; (7) função interna que poucas outras natives chamam, em 1.376; (8) `native_math.py` executa fora do jogo, num processo à parte, os handlers puros de `0x4d01ee0` com valores conhecidos: 24 identificados por bater em todas as entradas (produto vetorial e escalar, distância, normalizar, interpolação, `slerp`/`nlerp`, Euler ↔ quaternion em radianos, produto e conjugado de quaternions, ponto local ↔ mundo). Exemplos: `ac6fa54338a21472` devolve o global que `SET_TIME_SCALE` grava; `0d0b08d30a857c71` lê o campo de `_SET_PED_WETNESS_AMOUNT`. Os campos ficam em componentes: `entidade+0x9c` é o identificador, e cada componente sai de uma função própria (`0x4ec2d10`, `0xf7490`…). (9) assunto por três sinais de posição (seção do bloco, código vizinho do comando, globais e funções quase exclusivos de um namespace), em 1.228 que o método 4 não alcançou: acertou 369 de 370 com três sinais, 656 de 715 com dois e 434 de 587 com um. Em 455 nenhum método respondeu; delas só se sabe a assinatura, se consultam ou agem e os vizinhos. Dedução não é nome nem efeito observado.
 
 **De ponta a ponta.** `NativesDemo` (C# → servidor → WebSocket → ponte → jogo): vida 170, posição, hora, chão a 5,99 com normal para cima, transparência 128, NPC sentado no carro, `GET_VEHICLE_PED_IS_USING` devolvido como `NativeRef` e lido por `GET_ENTITY_MODEL` como `81c17fd1616d25f4` (o Akane pedido). Limites: `IS_PED_WALKING` deu falso 4 s após `TASK_WANDER_STANDARD` nessa execução (deu verdadeiro no ensaio direto); um jogo só.
+
+## Texto no HUD (01/12/2026)
+
+Build `e95020b2…`. `ui.notify` deixou de usar a janela sobreposta e escreve na linha de objetivo do HUD do jogo (`tools/game_hud.py`).
+
+- **Definir.** `0xbb8c275af34a2e1e` (`0x44cd4f0`, 800 usos em 133 scripts segundo a fonte externa) resolve um texto do jogo (`0x2055010`) e chama `0x1504870(gerente, UTF-8)`, que copia até 511 bytes para `gerente+0x130`. A ponte chama `0x1504870` direto, com texto livre. O gerente vem de `0x5809fc0`.
+- **Exibir.** `_UILOG_PRINT_CACHED_OBJECTIVE` (`0x44ccca0`) chama `0x1503450(gerente, ms)`: grava o tempo em `+0x530` e liga `+0x535`. `_UILOG_CLEAR_CACHED_OBJECTIVE` zera texto e tempo (`0x1a309e0`).
+- **Execução.** Um só pedido da fila do Teleporter, com o mutex dos handlers (`0xaad44e0`). `script_context_check.py` não achou dependência da thread de script.
+- **Medido.** Perfil Neo1, um jogo: texto na captura da janela; tempo de 8000 a 0 em 8,15 s, depois `+0x535` = 0 e o texto some. Acentos, `€`, quebra automática em quatro linhas e troca por um segundo texto conferidos na captura; 20 chamadas seguidas sem queda.
+- **Limites.** É a linha de objetivo: um aviso por vez, e durante uma missão ele substitui o objetivo em cache. Com o jogo pausado a fila não roda. `~`, `<` e `>` são trocados por precaução; cor por tipo não foi pesquisada. Cartões de celular são montados por scripts e não foram usados.
+
+## Feed do HUD (01/12/2026)
+
+Build `e95020b2…`. `0x1ca1cd0(feed, tipo, item)` é a entrada única do feed: filtra pelas condições de `uiFeedConditions` (`0x225c3b0`, usa `item+0x34`), dá um id (`item+0x30`), enfileira e assume a posse do item (recusado = destruído, retorno 0). Feed: `0x1390610`. Achado a partir do texto `HUD_Toast_Soundset`, pelos toasts que a engine publica (`0x2957d10`, `0x2957e50`). As natives `0x44c1670` a `0x44c1d30` fazem o mesmo a partir de objetos de script.
+
+Base do item (`0x587b240`): `+0x34` estilo, `+0x3c` som (conjunto e som), `+0x48` tipo, `+0x4c` duração em segundos (float). Textos são `char*` do jogo, copiados por `0xc1b970`.
+
+| Tipo | Tamanho | Construtor | Textos | Visto no jogo |
+| --- | --- | --- | --- | --- |
+| 0 | `0xd8` | `0x587b1a0` | `+0xd0` | etiqueta escura, alto ao centro |
+| 1 | `0x70` | `0x237e6e0` | `+0x68` acima, `+0x60` grande, `+0x58` abaixo | mensagem grande, alto ao centro |
+| 3 | `0x80` | `0x237f7d0` | `+0x60`; estilo em `+0x68` | etiqueta; `gameupdate_styleprimary` (branca), `_stylenegative` (vermelha), `_stylethumbnail`; sem estilo o texto some |
+| 4 | `0x68` | `0x237ea50` | `+0x60` | caixa de ajuda, alto à esquerda |
+| 6 | `0x70` | `0x237f6f0` | `+0x60` | linha rosa, canto inferior direito |
+| 7 | `0xf8` | `0x237f610` | `+0x60` título, `+0x70` texto | painel no terço inferior, escurece o jogo |
+| 8 | `0x88` | `0x237e7d0` | `+0x58`, `+0x60`, `+0x68` | contador: `+0x80` quantidade, byte `+0x84` mostra o número, `+0x85` deixa a 1ª linha rosa |
+| 10 | `0x80` | `0x237f250` | `+0x60`, `+0x70` | aceito, nada apareceu |
+| 11 | `0x68` | `0x5a7a130` | `+0x60` | linha à direita (a de "Crime denunciado") |
+| 12 | `0xc8` | `0x237f0e0` | `+0x98` título, `+0xa8` texto; ícone em `+0x58` (mm3 do nome da textura) | toast, alto à direita; estilos `toast_feedcat_general` e `toast_feedcat_skinny` (só a linha) |
+| 13 | `0xc0` | `0x237ec60` | `+0x98`, `+0xa8` | aceito, nada apareceu; nem a engine nem as natives publicam 10 e 13 |
+
+- **Execução.** Mesmo mutex dos handlers; `script_context_check.py` sem dependência da thread de script. Três toasts e três linhas seguidas: as linhas empilharam e os toasts saíram um por vez. Nenhuma queda em cerca de 35 itens num jogo.
+- **Indicador de espera.** `0x44f8020(char*)` (`_BUSYSPINNER_SET_TEXT`, até 127 bytes) liga o indicador 8 com texto; `0x44f8070` (`BUSYSPINNER_OFF`) desliga. Os dois conferidos na captura.
+- **Cancelar.** `0x225d290(feed, tipo, id)` retira o item; conferido na captura.
+- **Marcação.** `<b>`, `<font color="#rrggbb">`, `<br>` e quebra de linha funcionam nos tipos 4, 6, 8, 11, 12 e no texto do 7; os tipos 0, 1, 3 e o título do 7 mostram a marcação. Cores com nome: `0x47e790`, por exemplo `color_objective` `#ff74a6`.
+- **Objetivo.** O tempo só esconde o texto de `0x1504870`: ele continua em cache e aparece no mapa. A ponte o limpa (`0x1a309e0`) se ainda for o dela.
+
+## Prompts de botão (01/12/2026)
+
+Build `e95020b2…`, `tools/game_prompts.py`. `_UI_PROMPT_REGISTER_BEGIN` exige a thread de script. A engine cria o prompt direto (`0x22531f0`): objeto de `0xd00` bytes, descritor `0x5a74910`, construtor `0x50ada0`, registro `0x50a080(gerente, prompt)`, retirada `0x6ac820`; gerente no global `0x9e25800`.
+
+- **Campos.** Ações em `+0x30` (id u16, tipo u8; quantas em `+0x40`), prioridade `+0xb8`, ligado bit 0 de `+0xc0`, texto `+0xb50` (string do jogo, `0x79e350`) com hash em `+0xb60`, motivo de não aparecer `+0xbd8` (3 = perdeu a disputa do botão, 12 = ação inativa), apertado `+0xc18`, modo segurar `+0xc40` (completo: bit 0 de `+0x11` do manipulador).
+- **Ações.** Tabela de 698 no global `0xab77b90` (hash, id, tipo; `0xb1b050`). Nomes por joaat: `INPUT_CONTEXT_A/B/X/Y/LT/RT`; direcionais `INPUT_INTERACT_OPTION1` (↑), `INPUT_INTERACT_OPTION2` (↓), `INPUT_CONTEXT` (→) e `INPUT_CONTEXT_SECONDARY` (←), de toque, a pé e em veículo. Outras ações dos mesmos direcionais só respondem depois de cerca de 0,3 s ou só em veículo.
+- **Botões do jogo.** A pé, ↑ abre o celular. Com `SET_INPUT_EXCLUSIVE` (`0x4bd72c0`) nas ações do menu, a cada quadro, o celular não abriu.
+- **Medido.** Oito prompts ao mesmo tempo, a pé e num veículo: toques de 0,2 s contados certos (↑1 ↓2 →2 ←1 B1). Segurar 1500 ms completou em 1,5 s. `MenuDemo` de ponta a ponta: abrir, navegar, pontos, moto, mover ícone, fechar, sair e limpeza no fim da sessão.
+- **Limites.** Objetos não são liberados: até 8 por tipo ficam guardados para reuso. Um jogo, uma sessão.
+
+## Blips (01/12/2026)
+
+`tools/game_blips.py`. `0xc1c150(gerente 0xc1a840, joaat do estilo, posição)`, com posição de `0x20` bytes (vtable `0x66e0090`, `0x168` em `+8`, vetor em `+0x10`); id em `+0x140`; ícone `0xc1ba00`, nome `0xc1b770` com objeto de `0x375e010`, retirada `0x1f13d0(gerente, id)`. Mover e escala pelos handlers `0x44c28c0` e `0x44bce30`. `BLIP_ADD_*` exige a thread de script.
+
+- **Medido.** No radar: `friendly`, `objective`, `companion`, `mission`, `neutral`; `enemy` não apareceu; `cop` e `personal_vehicle` não foram vistos. Ícones `blip_car`, `blip_taxi`, `blip_helicopter`; nome inexistente não derrubou. Nome livre lido no mapa de pausa; mover e remover conferidos. A escala foi chamada, mas não medida.

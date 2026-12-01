@@ -80,7 +80,7 @@ public sealed class HelloVita : GameScript
         try
         {
             await player.SendMessageAsync($"Welcome, {player.Name}! Visit number {visit}.");
-            if (player.Ui.IsAvailable)
+            if (player.Ui.CanNotify)
                 await player.Ui.NotifyAsync("HelloVita is running", UiNotice.Success);
         }
         catch (CommandException e)
@@ -221,7 +221,9 @@ Environment variables override the file. Never publish `vita-server.env`: it hol
 | Messages | `player.SendMessageAsync`, `Server.BroadcastAsync` (v6+ clients) |
 | Timers | `Server.Every`, `Server.After` |
 | Storage | `Server.Storage(scope).GetAsync` / `PutAsync` |
-| Screen | `player.Ui.ShowAsync`, `NotifyAsync` ([UiDemo](../../gamemodes/csharp/UiDemo/UiDemo.cs)) |
+| Game HUD messages | `player.Ui.MessageAsync`, `NotifyAsync`, `SpinnerAsync` ([HudDemo](../../gamemodes/csharp/HudDemo/HudDemo.cs)) |
+| Button prompts, menu, map icons | `player.Ui.ShowPromptAsync`, `ShowMenuAsync`, `player.CreateBlipAsync` ([MenuDemo](../../gamemodes/csharp/MenuDemo/MenuDemo.cs)) |
+| Screens over the game | `player.Ui.ShowAsync` ([UiDemo](../../gamemodes/csharp/UiDemo/UiDemo.cs)) |
 | Game | `TeleportAsync`, `CreateNpcAsync`, `CreateVehicleAsync`, `SetHealthAsync` |
 | Room world | `Server.World(room)`: time, weather, traffic, police, PvP, NPCs, vehicles and objects (v8 clients) |
 | Game native | `CallNativeAsync("GET_ENTITY_HEALTH", NativeArg.LocalPed)` ([NativesDemo](../../gamemodes/csharp/NativesDemo/NativesDemo.cs), [reference](natives.en.html)); the bridge needs `--allow-natives` |

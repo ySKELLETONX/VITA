@@ -1,5 +1,7 @@
 """Operações ui.* do protocolo v7: validação e processo da sobreposição (vita_overlay.py).
 
+ui.notify não usa a sobreposição: sai no HUD do jogo (game_hud.py).
+
 A sobreposição é uma janela do Windows acima do jogo; não lê nem escreve a memória dele.
 Roda em processo próprio: se falhar, a ponte continua e as operações devolvem ui_unavailable.
 """
@@ -16,6 +18,11 @@ import time
 
 ANCHORS = ("TopLeft", "Top", "TopRight", "Left", "Center", "Right", "BottomLeft", "Bottom", "BottomRight")
 NOTICES = ("info", "success", "warning", "error")
+HUD_STYLES = {"toast": ("title", "text"), "ticker": ("text",), "help": ("text",), "big": ("title", "text", "detail"),
+              "badge": ("text",), "alert": ("text",), "notice": ("text",), "corner": ("text",), "panel": ("title", "text"),
+              "score": ("text", "detail")}
+HUD_COLOR = ("toast", "ticker", "help", "corner", "panel", "score")   # os demais mostram a marcação
+MAX_ITEMS = 32
 MAX_SCREENS, MAX_ELEMENTS, EVENTS_PER_SECOND, ACK_TIMEOUT = 8, 24, 10, 5.0
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -83,6 +90,61 @@ def screen(a):
     return out
 
 
+def notice(a):
+    """(texto, segundos) de um ui.notify."""
+    if a.get("kind") not in NOTICES:
+        bad()
+    return text(a.get("text"), 200), number(a.get("seconds", 5), 1, 30)
+
+
+def hud_message(a):
+    """(estilo, textos, segundos) de um ui.message."""
+    style, fields = a.get("style"), HUD_STYLES.get(a.get("style"))
+    if fields is None or any(a.get(k) is not None and k not in fields for k in ("title", "detail")):
+        bad()
+    texts = {k: text(a[k], 300 if k == "text" else 80) for k in fields if a.get(k) is not None}
+    if "text" not in texts:
+        bad()
+    extra = {}
+    if a.get("icon") is not None:
+        extra["icon"] = name(a["icon"]) if style == "toast" else bad()
+    if a.get("color") is not None:
+        extra["color"] = color(a["color"]) if style in HUD_COLOR else bad()
+    if (a.get("amount") is None) != (style != "score"):
+        bad()
+    if style == "score":
+        extra["amount"] = int(number(a["amount"], -999_999_999, 999_999_999))
+    return style, texts, number(a.get("seconds", 5), 1, 30), extra
+
+
+def name(v):
+    """Nome de textura ou ícone do jogo."""
+    return v if isinstance(v, str) and re.fullmatch(r"[a-z0-9_]{1,64}", v) else bad()
+
+
+def hud_prompt(a, buttons):
+    """(id, texto, botão, ms) de um ui.prompt; ms 0 = toque."""
+    hold = number(a.get("hold", 0), 0, 10_000)
+    if a.get("button") not in buttons or (hold and hold < 100):
+        bad()
+    return ident(a.get("id")), text(a.get("text"), 60), a["button"], int(hold)
+
+
+def hud_menu(a):
+    """(menu, rótulos dos botões) de um ui.menu."""
+    items = a.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_ITEMS or not all(isinstance(i, dict) for i in items):
+        bad()
+    items = [{"id": ident(i.get("id")), "text": text(i.get("text"), 40)} for i in items]
+    if len({i["id"] for i in items}) != len(items):
+        bad()
+    labels = a.get("labels") or {}
+    if not isinstance(labels, dict) or any(k not in ("up", "down", "right", "b") for k in labels):
+        bad()
+    return ({"id": ident(a.get("id")), "title": text(a.get("title"), 40), "items": items},
+            {k: text(v, 30) for k, v in labels.items()})
+
+
 class UiProcess:
     """Inicia vita_overlay.py sob demanda. on_event(dict) é chamado em thread própria."""
 
@@ -96,8 +158,7 @@ class UiProcess:
         self.acks: dict[int, str] = {}
         self.n, self.closed, self.recent = 0, False, []
         self.shown: dict[str, dict] = {}
-        self.ops = {"ui.show": self.show, "ui.update": self.update, "ui.hide": self.hide,
-                    "ui.clear": self.clear, "ui.notify": self.notify}
+        self.ops = {"ui.show": self.show, "ui.update": self.update, "ui.hide": self.hide, "ui.clear": self.clear}
 
     # ---- operações ---------------------------------------------------------
     def show(self, a):
@@ -129,11 +190,6 @@ class UiProcess:
         if self.shown:
             self.shown.clear()
             self.call({"op": "clear"})
-
-    def notify(self, a):
-        if a.get("kind") not in NOTICES:
-            bad()
-        self.call({"op": "notify", "text": text(a.get("text"), 200), "kind": a["kind"], "seconds": number(a.get("seconds", 5), 1, 30)})
 
     # ---- processo ----------------------------------------------------------
     def call(self, m):

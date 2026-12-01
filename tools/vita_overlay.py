@@ -17,7 +17,6 @@ import threading
 import tkinter as tk
 
 BG, FG, DIM, ACCENT, FIELD = "#12161c", "#f2f5f8", "#9aa7b5", "#3aa675", "#1e252e"
-NOTICE = {"info": "#4a90d9", "success": "#3aa675", "warning": "#d9a13a", "error": "#d9534f"}
 FONT, MARGIN = "Segoe UI", 24
 GWL_EXSTYLE, LAYERED, TRANSPARENT, TOOLWINDOW, NOACTIVATE = -20, 0x80000, 0x20, 0x80, 0x8000000
 
@@ -125,16 +124,15 @@ class Panel:
         c = self.w[i]
         c.coords(c.bar, 0, 0, max(0.0, min(1.0, value / self.max[i])) * int(c["width"]), 12)
 
-    def place(self, rect, dy=0):
+    def place(self, rect):
         x, y, w, h = rect
         self.top.update_idletasks()
         pw, ph = self.top.winfo_reqwidth(), self.top.winfo_reqheight()
         a = self.spec["anchor"]
         px = x + (MARGIN if "Left" in a else w - pw - MARGIN if "Right" in a else (w - pw) // 2)
-        py = y + (MARGIN + dy if a.startswith("Top") else h - ph - MARGIN if a.startswith("Bottom") else (h - ph) // 2)
+        py = y + (MARGIN if a.startswith("Top") else h - ph - MARGIN if a.startswith("Bottom") else (h - ph) // 2)
         # Coordenadas negativas exigem o sinal duplo do Tk.
         self.top.geometry(f"{pw}x{ph}+{px}+{py}")
-        return ph
 
     def show(self, on):
         if on and not self.visible:
@@ -158,7 +156,6 @@ class Overlay:
         self.root = tk.Tk()
         self.root.withdraw()
         self.panels: dict[str, Panel] = {}
-        self.notices: list[Panel] = []
         self.hwnd = None
         self.missing = 0
 
@@ -200,20 +197,7 @@ class Overlay:
         elif op == "clear":
             for i in list(self.panels):
                 self.drop(i)
-        elif op == "notify":
-            while len(self.notices) >= 5:
-                self.expire(self.notices[0])
-            p = Panel(self, {"id": "notice", "anchor": "TopRight", "width": 340, "interactive": False,
-                             "elements": [{"type": "text", "id": "t", "text": m["text"], "size": 16}]})
-            p.top.configure(highlightthickness=2, highlightbackground=NOTICE[m["kind"]])
-            self.notices.append(p)
-            self.root.after(int(m["seconds"] * 1000), lambda: self.expire(p))
         self.refresh()
-
-    def expire(self, p):
-        if p in self.notices:
-            self.notices.remove(p)
-            p.destroy()
 
     def refresh(self):
         """Acompanha a janela do jogo e o primeiro plano. False quando o jogo fechou."""
@@ -229,10 +213,6 @@ class Overlay:
             rect = client_rect(self.hwnd)
             front = u32.GetForegroundWindow()
             on = bool(front) and not u32.IsIconic(wt.HWND(self.hwnd)) and pid_of(front) in (self.pid, os.getpid()) and rect[2] > 0
-        dy = 0
-        for p in self.notices:
-            dy += p.place(rect, dy) + 8
-            p.show(on)
         for p in self.panels.values():
             p.place(rect)
             p.show(on)

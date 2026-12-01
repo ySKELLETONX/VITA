@@ -168,6 +168,14 @@ internal sealed class Host : SynchronizationContext
                     var e = new UiEvent(f.GetProperty("screen").GetString()!, f.GetProperty("element").GetString()!, kind,
                         f.GetProperty("value").GetString()!);
                     // Forged, late or repeated events do not match an open screen.
+                    if (user.Ui.Native.TryGetValue(e.Screen, out var native))
+                    {
+                        if (!native.Accepts(e)) break;
+                        if (kind == UiEventKind.Close) user.Ui.Native.Remove(e.Screen);
+                        Event("UI handler", () => native.Run(user, e));
+                        Event("OnUiEvent", () => _script.OnUiEventAsync(user, e));
+                        break;
+                    }
                     if (!user.Ui.Open.TryGetValue(e.Screen, out var screen) || !screen.Accepts(e)) break;
                     if (kind == UiEventKind.Close) user.Ui.Open.Remove(e.Screen);
                     Event("UI handler", () => screen.Run(user, e));
