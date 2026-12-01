@@ -64,7 +64,10 @@ bool player_state(const Json& j, PlayerState& p, int version) {
     const auto& e = j["engine"];
     if (!e.is_null()) {
       EnginePose pose;
-      if (!e.is_object() || e.size() != 2 || !u64(e, "pose_seq", p.pose_seq) || !e.contains("pose") ||
+      const bool vehicle = version >= command_protocol_version && e.is_object() && e.contains("vehicle");
+      const bool weapon = version >= world_protocol_version && e.is_object() && e.contains("weapon");
+      const bool fire = version >= world_protocol_version && e.is_object() && e.contains("fire");
+      if (!e.is_object() || e.size() != 2u + vehicle + weapon + fire || !u64(e, "pose_seq", p.pose_seq) || !e.contains("pose") ||
           !engine_pose(e["pose"], pose)) return false;
       p.engine = pose;
     }
@@ -102,7 +105,8 @@ bool Roster::advance(std::uint64_t tick, RosterResult& result) {
 RosterResult Roster::apply(const Json& m) {
   std::string type;
   if (!m.is_object() || !text(m, "type", type)) return failure(RosterError::malformed, "type");
-  if (type != "error" && type != "welcome" && type != "snapshot" && type != "player_joined" && type != "player_left" && type != "gamemode_message" && type != "game_command")
+  if (type != "error" && type != "welcome" && type != "snapshot" && type != "player_joined" && type != "player_left" && type != "gamemode_message" && type != "game_command" &&
+      type != "world" && type != "entities" && type != "area_clear" && type != "ambient_ack" && type != "player_damage")
     return failure(RosterError::malformed, type);
   if (type == "error") {
     std::string code;
@@ -114,7 +118,7 @@ RosterResult Roster::apply(const Json& m) {
     std::string id, room;
     if (!u64(m, "version", version)) return failure(RosterError::malformed, "version");
     if (version != protocol_version && version != engine_protocol_version && version != message_protocol_version &&
-        version != command_protocol_version)
+        version != command_protocol_version && version != world_protocol_version)
       return failure(RosterError::version_mismatch, std::to_string(version));
     if (local_) return failure(RosterError::duplicate_welcome);
     const auto& rp = m.value("respawn_point", Json());
@@ -163,6 +167,24 @@ RosterResult Roster::apply(const Json& m) {
     if (!advance(tick, result)) return result;
     c.args = m["args"];
     result.commands.push_back(std::move(c));
+    return result;
+  }
+  if (type == "world" || type == "entities" || type == "area_clear" || type == "ambient_ack" || type == "player_damage") {
+    using Kind = WorldUpdate::Kind;
+    const auto object = [&](const char* key) { return m.contains(key) && m[key].is_object(); };
+    const auto array = [&](const char* key) { return m.contains(key) && m[key].is_array(); };
+    std::uint64_t revision = 0;
+    const bool ok = version_ >= world_protocol_version &&
+        (type == "world" ? m.size() == 5 && u64(m, "revision", revision) && object("settings") && m.contains("ambient_host") &&
+                               m["ambient_host"].is_boolean()
+         : type == "entities" ? m.size() == 5 && array("upsert") && array("state") && array("remove")
+         : type == "player_damage" ? m.size() == 4 && u64(m, "amount", revision) && m.contains("from") && m["from"].is_string()
+         : type == "area_clear" ? m.size() == 5 && object("position") && m.contains("radius") && m["radius"].is_number() && array("kinds")
+                                : m.size() == 3 && object("ids"));
+    if (!ok) return failure(RosterError::malformed, type);
+    if (!advance(tick, result)) return result;
+    result.world.push_back({type == "world" ? Kind::settings : type == "entities" ? Kind::entities
+                            : type == "area_clear" ? Kind::area_clear : type == "player_damage" ? Kind::player_damage : Kind::ambient_ack, m});
     return result;
   }
   if (type == "player_joined") {

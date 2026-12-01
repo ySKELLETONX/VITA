@@ -47,6 +47,10 @@ public abstract class GameScript
     public virtual Task OnCapabilitiesAsync(Player player) => Task.CompletedTask;
     /// <summary>Every accepted UI event, after the element's own handler.</summary>
     public virtual Task OnUiEventAsync(Player player, UiEvent e) => Task.CompletedTask;
+    /// <summary>A player hit another one (only in rooms with PvP). The victim's own game applies it.</summary>
+    public virtual Task OnPlayerDamageAsync(Player victim, Player? attacker, int amount) => Task.CompletedTask;
+    /// <summary>Something happened to an entity of a room's shared world.</summary>
+    public virtual Task OnEntityEventAsync(EntityEvent e) => Task.CompletedTask;
 }
 
 public sealed class ServerApi
@@ -58,6 +62,8 @@ public sealed class ServerApi
     public IEnumerable<Player> InRoom(string room) => Players.Where(p => p.Room == room);
     public Task BroadcastAsync(string room, string text) =>
         Task.WhenAll(InRoom(room).Select(async p => { try { await p.SendMessageAsync(text); } catch (CommandException) { } }));
+    /// <summary>Shared world of a room (clients of protocol v8).</summary>
+    public RoomWorld World(string room) => new(_host, room);
     public void Log(string text) => _host.Log(text);
     public IDisposable Every(TimeSpan period, Func<Task> callback) => _host.Timer(period, callback, true);
     public IDisposable After(TimeSpan delay, Func<Task> callback) => _host.Timer(delay, callback, false);
@@ -94,6 +100,12 @@ public sealed class Player
     public string Name { get; }
     public string Room { get; }
     public bool Connected { get; internal set; } = true;
+    /// <summary>Proved to own the nickname (VITA_ACCOUNTS). Keep durable data only for identified players.</summary>
+    public bool Identified { get; internal set; }
+    /// <summary>Storage key of the nickname: the same for "Ana", "ANA" and " ana ".</summary>
+    public string StorageKey => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Normalize(Name))))[..32].ToLowerInvariant();
+    private static string Normalize(string name) => string.Join(' ', name.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).Select(w =>
+        string.Concat(w.Select(c => c is >= 'A' and <= 'Z' ? (char)(c + 32) : c))));
     /// <summary>Last pose accepted by the server (5 Hz). Reported by the client, not simulated by the server.</summary>
     public Pose? Pose { get; internal set; }
     public IReadOnlySet<string> Operations { get; internal set; } = new HashSet<string>();
@@ -112,15 +124,15 @@ public sealed class Player
     public Task DamageAsync(int amount) => CommandAsync("player.damage", new { amount });
     public async Task<MissionState> GetMissionsAsync() => Read<MissionState>(await CommandAsync("mission.state"));
 
-    /// <summary>Creates an NPC in this player's game only; other players do not see it. With no model the
-    /// player's own model is used.</summary>
-    public async Task<Npc> CreateNpcAsync(Pose at, uint? model = null)
+    /// <summary>Creates an NPC in this player's game only; other players do not see it (RoomWorld.CreateNpcAsync
+    /// does that). With no model the player's own is used; GameHash.Model gives the hash of a model's name.</summary>
+    public async Task<Npc> CreateNpcAsync(Pose at, ulong? model = null)
     {
-        var r = await CommandAsync("npc.create", new { model, x = at.X, y = at.Y, z = at.Z, heading = at.Heading });
+        var r = await CommandAsync("npc.create", new { model = model is { } m ? $"0x{m:x16}" : null, x = at.X, y = at.Y, z = at.Z, heading = at.Heading });
         return new(this, r.GetProperty("handle").GetInt64());
     }
-    /// <summary>Creates a vehicle in this player's game only. The model is the game's 64-bit hash and must
-    /// already be in use by a vehicle near the player (model_not_loaded otherwise).</summary>
+    /// <summary>Creates a vehicle in this player's game only. The model is the game's 64-bit hash; the game
+    /// loads it when needed (wrong_model_type when it is not a vehicle).</summary>
     public async Task<Vehicle> CreateVehicleAsync(ulong modelHash, Pose at)
     {
         var r = await CommandAsync("vehicle.create", new { model = $"0x{modelHash:x16}", x = at.X, y = at.Y, z = at.Z, heading = at.Heading });
@@ -157,6 +169,8 @@ public sealed class Npc : GameEntity
     public Task StandStillAsync() => Run("npc.stand", new { handle = Handle });
     public Task SetHeadingAsync(float degrees) => Run("npc.heading", new { handle = Handle, heading = degrees });
     public Task DamageAsync(int amount) => Run("npc.damage", new { handle = Handle, amount });
+    /// <summary>Gives the NPC one of the game's weapon collections, such as "LO_MISSION_DEFAULT_PISTOL". Replaces what it carries.</summary>
+    public Task GiveWeaponsAsync(string collection) => Run("npc.weapon", new { handle = Handle, collection = (long)GameHash.Joaat(collection) });
 }
 public sealed class Vehicle : GameEntity
 {

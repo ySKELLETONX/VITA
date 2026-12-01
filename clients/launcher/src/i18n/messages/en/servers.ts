@@ -55,5 +55,12 @@ export default {
     invalid_identity: "The server did not accept this nickname.",
     join_denied: "The server did not let you in.",
     protocol_mismatch: "The server uses another VITA version.",
+    name_taken: "The nickname belongs to another player on this server.",
+    name_in_use: "Another session with this nickname is open. Try again in a moment.",
+    banned: "This server has banned you.",
+    identity_required: "This server only takes players with an identity.",
+    too_many_names: "You already have three nicknames on this server.",
+    replaced: "You entered this server from another place.",
+    kicked: "You were removed from the server.",
   },
 } as const

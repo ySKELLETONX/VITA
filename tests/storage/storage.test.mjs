@@ -28,14 +28,14 @@ test('a new file receives every migration once', async () => {
     const server = await sqliteServer(file);
     try {
       assert.equal((await server.status()).storage, 'sqlite');
-      assert.equal(history(file), '1|native\n2|native\n3|native');
+      assert.equal(history(file), '1|native\n2|native\n3|native\n4|native');
       assert.equal(sql(file, 'SELECT description FROM vita_schema_migrations ORDER BY version'),
-        'sessions\nsession end reason\ngamemode state');
+        'sessions\nsession end reason\ngamemode state\naccounts');
       assert.equal(sql(file, "SELECT name FROM pragma_table_info('vita_sessions')"),
         'id\nroom\ndisplay_name\nconnected_at\ndisconnected_at\nfinal_x\nfinal_y\nend_reason');
       assert.throws(() => sql(file, "INSERT INTO vita_sessions (id, room, display_name, end_reason) VALUES ('x', 'x', 'x', 'teleported')"), /CHECK/);
       assert.throws(() => sql(file, "INSERT INTO vita_gamemode_state (mode, scope, key, value) VALUES ('a', 'b', 'c', '{')"), /CHECK/);
-      for (const n of [1, 2, 3]) assert.match(server.log(), new RegExp(`applied migration ${n}`));
+      for (const n of [1, 2, 3, 4]) assert.match(server.log(), new RegExp(`applied migration ${n}`));
     } finally { await server.stop(); }
     const again = await sqliteServer(file);
     try { assert.doesNotMatch(again.log(), /applied migration/); }

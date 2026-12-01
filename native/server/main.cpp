@@ -10,6 +10,8 @@
 #include "script_host.hpp"
 #include "announcer.hpp"
 #include "platform.hpp"
+#include "limits.hpp"
+#include "sha256.hpp"
 #include "../scripting/bridge.hpp"
 
 #include <algorithm>
@@ -20,6 +22,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <deque>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -94,10 +97,10 @@ struct Session : std::enable_shared_from_this<Session> {
     std::shared_ptr<App> app;
     std::shared_ptr<void> slot;
     std::deque<std::string> writes;
-    std::string id, room;
+    std::string id, room, name, ip, identity;
     Clock::time_point reserved_at = Clock::now(), last_command = Clock::now(), rate_window = Clock::now();
     int received = 0;
-    int version = 4;  // negotiated in join: 5 engine poses, 6 gamemode messages, 7 game commands
+    int version = 4;  // negotiated in join: 5 engine poses, 6 gamemode messages, 7 game commands, 8 shared world
     bool ready = false, closing = false, writing = false, finalized = false, admitting = false;
     bool insert_pending = false;
     std::optional<Player> pending_cleanup;
@@ -106,6 +109,8 @@ struct Session : std::enable_shared_from_this<Session> {
     void start(http::request<http::string_body> request);
     void read();
     void on_message();
+    void identify(std::string name);
+    void admit(std::string name);
     void reserve_join(std::string name);
     void pulse();
     void queue(json message);
@@ -113,6 +118,7 @@ struct Session : std::enable_shared_from_this<Session> {
     void fail(const std::string& code, const std::string& why = "protocol_error");
     void finish();
     void shutdown();
+    void replaced() { if (!closing) { fail("replaced", "quit"); } }
 };
 
 struct App : std::enable_shared_from_this<App> {
@@ -127,6 +133,16 @@ struct App : std::enable_shared_from_this<App> {
     std::shared_ptr<vita::scripting::Bridge> admission;
     std::shared_ptr<vita::ScriptHost> host;  // VITA_GAMEMODE=csharp-host
     std::string token;
+    std::string admin_token;            // VITA_ADMIN_TOKEN: empty turns /v1/admin off
+    enum class Accounts { off, optional, required } accounts = Accounts::off;
+    std::map<std::string, std::string> room_tokens;  // VITA_ROOMS_FILE: rooms with a token of their own
+    vita::OriginLimits limits;
+    vita::Metrics metrics;
+    bool trust_proxy = false;           // VITA_TRUST_PROXY=1: address from X-Forwarded-For of a local proxy
+    std::filesystem::path backup_dir;
+    asio::steady_timer backup_timer{io};
+    std::chrono::minutes backup_every{0};
+    std::size_t backup_keep = 7;
     bool open = false;                  // VITA_PUBLIC=1: an empty token is accepted in the lobby
     std::string server_name = "VITA", server_description, lobby = "amigos";
     std::shared_ptr<vita::Announcer> announcer;  // VITA_DIRECTORY_URL
@@ -152,18 +168,25 @@ struct App : std::enable_shared_from_this<App> {
     void tick() {
         tick_timer.expires_after(50ms);
         auto self = shared_from_this();
-        tick_timer.async_wait([self](beast::error_code ec) { if (!ec && !self->stopping) { self->world.step(); self->tick(); } });
+        tick_timer.async_wait([self](beast::error_code ec) {
+            if (ec || self->stopping) return;
+            const auto began = Clock::now();
+            self->world.step();
+            self->metrics.tick(Clock::now() - began);
+            self->tick();
+        });
     }
     json status() {
         auto [players, rooms] = world.counts();
-        return {{"project", "VITA"}, {"protocol", 4}, {"protocols", {4, 5, 6, 7}}, {"tick_hz", 20}, {"players", players}, {"rooms", rooms},
-            {"server", {{"name", server_name}, {"description", server_description}, {"open", open},
+        return {{"project", "VITA"}, {"protocol", 4}, {"protocols", {4, 5, 6, 7, 8}}, {"tick_hz", 20}, {"players", players}, {"rooms", rooms},
+            {"server", {{"name", server_name}, {"description", server_description}, {"open", open}, {"accounts", accounts == Accounts::off ? "off" : accounts == Accounts::optional ? "optional" : "required"},
                 {"lobby", lobby}, {"lobby_players", world.visible_in_room(lobby)}, {"max_players", room_capacity}}},
             {"storage", storage.kind()}, {"game_adapter", "not_implemented"},
             {"network", {{"rooms", true}, {"per_connection_ids", true}, {"join_leave_events", true},
                 {"ready_handshake", true}, {"ready_timeout_ms", ready_timeout.count()}, {"respawn", "server_authoritative_simulation"},
                 {"position_authority", "server_simulation_2d"}, {"session_resume", false},
                 {"engine_pose_relay", "v5_client_reported"}, {"gamemode_messages", "v6_targeted"}, {"game_commands", "v7_client_executed"}, {"vehicle_appearance", "v7_client_reported"},
+                {"shared_world", "v8"}, {"stream_radius", world.stream_radius()},
                 {"pose_policy", world.pose_policy() == vita::PosePolicy::off ? "off" :
                     world.pose_policy() == vita::PosePolicy::report ? "report" : "enforce"}}},
             {"script_host", host ? (host->running() ? "running" : "down") : "none"},
@@ -171,6 +194,19 @@ struct App : std::enable_shared_from_this<App> {
                 {"engine_observed_ready", false}, {"airport_engine_coordinates_verified", false},
                 {"airport_engine_point_configured", world.engine_airport().has_value()}}}};
     }
+    // Ends another session of the same account, whatever its state.
+    void replace(const std::string& player) {
+        std::lock_guard lock(sessions_mutex);
+        for (auto& weak : sessions)
+            if (auto session = weak.lock(); session && session->id == player) asio::post(io, [session] { session->replaced(); });
+        // Out of the world now, so that the new session is not refused as a duplicate.
+        world.kick(player);
+    }
+    json players_json();
+    std::string admin(const http::request<http::string_body>& request, json& out);
+    std::string metrics_text();
+    void schedule_backup();
+    std::string backup_now(std::string& name);
     void stop() {
         if (stopping) return;
         stopping = true;
@@ -178,6 +214,7 @@ struct App : std::enable_shared_from_this<App> {
         beast::error_code ec;
         acceptor.close(ec);
         tick_timer.cancel();
+        backup_timer.cancel();
         if (announcer) announcer->stop();
         if (host) host->stop();
         std::lock_guard lock(sessions_mutex);
@@ -251,20 +288,192 @@ void Session::on_message() {
     if (closing) return;
     if (!socket.got_text()) { fail(id.empty() ? "join_required" : "invalid_message"); return; }
     std::string raw = beast::buffers_to_string(buffer.data());
+    ++app->metrics.messages_in;
+    app->metrics.bytes_in += raw.size();
     json msg = json::parse(raw, nullptr, false);
     if (id.empty()) {
-        if (!exact(msg, {"type", "version", "token", "room", "name"}) || !msg["type"].is_string() || msg["type"] != "join" ||
+        json join = msg;
+        // v8: a secret only this player's launcher knows; it owns the nickname.
+        if (msg.is_object() && msg.value("version", json()) == 8 && msg.contains("identity")) {
+            const auto& secret = msg["identity"];
+            if (!secret.is_string() || secret.get<std::string>().size() != 64 ||
+                secret.get<std::string>().find_first_not_of("0123456789abcdef") != std::string::npos) { fail("invalid_join"); return; }
+            identity = secret.get<std::string>();
+            join.erase("identity");
+        }
+        if (!exact(join, {"type", "version", "token", "room", "name"}) || !msg["type"].is_string() || msg["type"] != "join" ||
             !msg["version"].is_number_integer() || !msg["token"].is_string() || !msg["room"].is_string() || !msg["name"].is_string()) { fail("invalid_join"); return; }
-        if (msg["version"] != 4 && msg["version"] != 5 && msg["version"] != 6 && msg["version"] != 7) { fail("protocol_mismatch"); return; }
+        if (msg["version"] != 4 && msg["version"] != 5 && msg["version"] != 6 && msg["version"] != 7 && msg["version"] != 8) { fail("protocol_mismatch"); return; }
         version = msg["version"].get<int>();
         // An open server takes players without a token, only in its lobby; every
         // other room (and a wrong token) still needs the operator's token.
         const auto given = msg["token"].get<std::string>();
         const bool guest = app->open && given.empty() && msg["room"].get<std::string>() == app->lobby;
-        if (!guest && given != app->token) { fail("unauthorized"); return; }
         room = msg["room"].get<std::string>();
-        auto name = msg["name"].get<std::string>();
+        auto own = app->room_tokens.find(room);
+        const bool room_member = own != app->room_tokens.end() && vita::same_secret(given, own->second);
+        if (!guest && !room_member && !vita::same_secret(given, app->token)) {
+            app->limits.failed(ip, Clock::now());
+            fail("unauthorized"); return;
+        }
+        name = msg["name"].get<std::string>();
         if (!vita::valid_room(room) || !vita::valid_name(name)) { fail("invalid_identity"); return; }
+        identify(name);
+        return;
+    }
+    if (Clock::now() - rate_window >= 1s) { rate_window = Clock::now(); received = 0; }
+    if (++received > 80) { fail("rate_limited"); return; }
+    if (!msg.is_object() || !msg.value("type", json()).is_string()) { fail("invalid_message"); return; }
+    auto type = msg["type"].get<std::string>();
+    if (type == "ready" && exact(msg, {"type"})) {
+        if (ready) { fail("already_ready"); return; }
+        auto code = app->world.activate(id);
+        if (!code.empty()) { fail(code, "connection_lost"); return; }
+        ready = true; last_command = Clock::now();
+        return;
+    }
+    if (type == "capabilities" && version >= 7) {
+        // Operations this client's game adapter says it can run; sent any time.
+        if (!exact(msg, {"type", "ops"}) || !msg["ops"].is_array() || msg["ops"].size() > 64) { fail("invalid_message"); return; }
+        std::set<std::string> ops;
+        for (const auto& op : msg["ops"]) {
+            if (!op.is_string()) { fail("invalid_message"); return; }
+            auto text = op.get<std::string>();
+            if (text.empty() || text.size() > 32 || text.find_first_not_of("abcdefghijklmnopqrstuvwxyz_.") != std::string::npos) { fail("invalid_message"); return; }
+            ops.insert(std::move(text));
+        }
+        if (version >= 8) app->world.set_can_own(id, ops.count("entity.sync") != 0);
+        if (app->host) app->host->set_capabilities(id, std::move(ops));
+        return;
+    }
+    if (type == "ui_event" && version >= 7) {
+        if (!exact(msg, {"type", "screen", "element", "kind", "value"})) { fail("invalid_message"); return; }
+        for (const char* field : {"screen", "element", "kind", "value"})
+            if (!msg[field].is_string()) { fail("invalid_message"); return; }
+        const auto screen = msg["screen"].get<std::string>(), element = msg["element"].get<std::string>();
+        const auto kind = msg["kind"].get<std::string>(), value = msg["value"].get<std::string>();
+        const char* ids = "abcdefghijklmnopqrstuvwxyz0123456789_-";
+        if (screen.empty() || screen.size() > 32 || screen.find_first_not_of(ids) != std::string::npos ||
+            element.size() > 32 || element.find_first_not_of(ids) != std::string::npos ||
+            kind.size() > 16 || value.size() > 512) { fail("invalid_message"); return; }
+        if (!ready) { fail("not_ready"); return; }
+        if (app->host) app->host->ui_event(id, screen, element, kind, value);
+        return;
+    }
+    if (type == "game_result" && version >= 7) {
+        std::uint64_t command = 0;
+        if (!exact(msg, {"type", "id", "ok", "error", "value"}) || !sequence(msg["id"], command) ||
+            !msg["ok"].is_boolean() || !msg["error"].is_string() || msg["error"].get<std::string>().size() > 64) { fail("invalid_message"); return; }
+        if (!ready) { fail("not_ready"); return; }
+        if (app->host) app->host->game_result(id, command, msg["ok"].get<bool>(), msg["error"].get<std::string>(), msg["value"]);
+        return;
+    }
+    if (version >= 8 && type == "player_damage") {
+        if (!ready) { fail("not_ready"); return; }
+        if (!exact(msg, {"type", "id", "amount"}) || !msg["id"].is_string() || !msg["amount"].is_number_integer() ||
+            msg["amount"] < 1 || msg["amount"] > 10000) { fail("invalid_message"); return; }
+        auto code = app->world.player_damage(id, msg["id"].get<std::string>(), msg["amount"].get<int>());
+        if (!code.empty()) { fail(code, code == "unknown_player" ? "connection_lost" : "protocol_error"); return; }
+        last_command = Clock::now();
+        return;
+    }
+    if (version >= 8 && (type == "entity_state" || type == "entity_damage" || type == "ambient")) {
+        if (!ready) { fail("not_ready"); return; }
+        std::string code = "invalid_message";
+        if (type == "entity_state") {
+            if (exact(msg, {"type", "states"})) code = app->world.entity_state(id, msg["states"]);
+        } else if (type == "ambient") {
+            if (exact(msg, {"type", "add", "remove"})) code = app->world.ambient(id, msg);
+        } else {
+            std::uint64_t entity = 0;
+            if (exact(msg, {"type", "id", "amount"}) && sequence(msg["id"], entity) && msg["amount"].is_number_integer() &&
+                msg["amount"] >= 1 && msg["amount"] <= 10000)
+                code = app->world.entity_damage(id, entity, msg["amount"].get<int>());
+        }
+        if (!code.empty()) { fail(code, code == "unknown_player" ? "connection_lost" : "protocol_error"); return; }
+        last_command = Clock::now();
+        return;
+    }
+    // A malformed command is invalid_message even before ready; a well-formed
+    // one before ready is not_ready.
+    std::uint64_t seq = 0;
+    bool respawn = type == "respawn";
+    double x = 0, y = 0;
+    if (type == "pose" && version >= 5) {
+        // v5: engine pose observed by this player's own bridge. Never a
+        // respawn destination; the server keeps choosing that.
+        vita::EnginePose pose;
+        const bool in_vehicle = version >= 7 && msg.contains("vehicle");
+        const bool armed = version >= 8 && msg.contains("weapon");
+        json plain = msg;
+        if (in_vehicle) plain.erase("vehicle");
+        if (armed) plain.erase("weapon");
+        const bool firing = version >= 8 && msg.contains("fire");
+        if (firing) plain.erase("fire");
+        if (!exact(plain, {"type", "seq", "position", "heading"}) || !sequence(msg["seq"], seq) || (armed && !msg["weapon"].is_string()) ||
+            !exact(msg["position"], {"x", "y", "z"}) || !msg["position"]["x"].is_number() ||
+            !msg["position"]["y"].is_number() || !msg["position"]["z"].is_number() || !msg["heading"].is_number()) {
+            fail("invalid_message"); return;
+        }
+        pose.x = msg["position"]["x"].get<double>(); pose.y = msg["position"]["y"].get<double>();
+        pose.z = msg["position"]["z"].get<double>(); pose.heading = msg["heading"].get<double>();
+        if (in_vehicle && !vehicle_pose(msg["vehicle"], pose)) { fail("invalid_message"); return; }
+        if (firing) {
+            const auto& f = msg["fire"];
+            if (!exact(f, {"x", "y", "z"}) || !f["x"].is_number() || !f["y"].is_number() || !f["z"].is_number()) { fail("invalid_message"); return; }
+            pose.fire = {f["x"].get<double>(), f["y"].get<double>(), f["z"].get<double>()};
+        }
+        if (armed) {
+            pose.weapon = msg["weapon"].get<std::string>();
+            if (pose.weapon.size() != 8 || pose.weapon.find_first_not_of("0123456789abcdef") != std::string::npos) { fail("invalid_message"); return; }
+        }
+        if (!ready) { fail("not_ready"); return; }
+        auto code = app->world.pose(id, seq, pose);
+        if (!code.empty()) { fail(code, code == "unknown_player" ? "connection_lost" : "protocol_error"); return; }
+        last_command = Clock::now();
+        return;
+    }
+    if (respawn) {
+        if (!exact(msg, {"type", "seq", "destination"}) || !sequence(msg["seq"], seq) ||
+            !msg["destination"].is_string() || msg["destination"] != "airport") { fail("invalid_message"); return; }
+    } else if (type == "input") {
+        if (!exact(msg, {"type", "seq", "movement"}) || !sequence(msg["seq"], seq) || !exact(msg["movement"], {"x", "y"}) ||
+            !msg["movement"]["x"].is_number() || !msg["movement"]["y"].is_number()) { fail("invalid_message"); return; }
+        x = msg["movement"]["x"].get<double>(); y = msg["movement"]["y"].get<double>();
+    } else { fail("invalid_message"); return; }
+    if (!ready) { fail("not_ready"); return; }
+    if (!respawn && (!std::isfinite(x) || !std::isfinite(y) || std::abs(x) > 1 || std::abs(y) > 1)) { fail("invalid_input"); return; }
+    std::string code = app->world.command(id, seq, respawn, static_cast<float>(x), static_cast<float>(y));
+    if (!code.empty()) { fail(code, code == "unknown_player" ? "connection_lost" : "protocol_error"); return; }
+    last_command = Clock::now();
+}
+void Session::identify(std::string player_name) {
+    const bool accounts = app->accounts != App::Accounts::off;
+    admitting = true;
+    auto self = shared_from_this();
+    auto guard = asio::make_work_guard(app->io);
+    asio::post(app->workers, [self, player_name, accounts, guard = std::move(guard)] {
+        std::string code;
+        try {
+            // With accounts off only the bans by address count: nicknames prove nothing.
+            code = self->app->storage.authenticate(accounts ? player_name : std::string("\x01"), accounts ? self->identity : std::string(),
+                                                   self->ip, accounts && self->app->accounts == App::Accounts::required);
+        } catch (const std::exception& e) {
+            std::cerr << std::string("account check failed: ") + e.what() + "\n";
+            code = "storage_unavailable";
+        }
+        asio::post(self->app->io, [self, player_name, accounts, code, guard = std::move(guard)] {
+            if (self->closing || self->finalized) return;
+            if (!code.empty()) { self->fail(code); return; }
+            // Cheap refusal before the script is asked; reserve_join decides.
+            if (accounts && self->identity.empty() && !self->app->world.find_names(vita::name_key(player_name)).empty()) {
+                self->fail("name_in_use"); return;
+            }
+            self->admit(player_name);
+        });
+    });
+}
+void Session::admit(std::string name) {
         if (app->host) {
             admitting = true;
             auto self = shared_from_this();
@@ -294,99 +503,24 @@ void Session::on_message() {
             return;
         }
         reserve_join(name);
-        return;
-    }
-    if (Clock::now() - rate_window >= 1s) { rate_window = Clock::now(); received = 0; }
-    if (++received > 80) { fail("rate_limited"); return; }
-    if (!msg.is_object() || !msg.value("type", json()).is_string()) { fail("invalid_message"); return; }
-    auto type = msg["type"].get<std::string>();
-    if (type == "ready" && exact(msg, {"type"})) {
-        if (ready) { fail("already_ready"); return; }
-        auto code = app->world.activate(id);
-        if (!code.empty()) { fail(code, "connection_lost"); return; }
-        ready = true; last_command = Clock::now();
-        return;
-    }
-    if (type == "capabilities" && version >= 7) {
-        // Operations this client's game adapter says it can run; sent any time.
-        if (!exact(msg, {"type", "ops"}) || !msg["ops"].is_array() || msg["ops"].size() > 64) { fail("invalid_message"); return; }
-        std::set<std::string> ops;
-        for (const auto& op : msg["ops"]) {
-            if (!op.is_string()) { fail("invalid_message"); return; }
-            auto text = op.get<std::string>();
-            if (text.empty() || text.size() > 32 || text.find_first_not_of("abcdefghijklmnopqrstuvwxyz_.") != std::string::npos) { fail("invalid_message"); return; }
-            ops.insert(std::move(text));
-        }
-        if (app->host) app->host->set_capabilities(id, std::move(ops));
-        return;
-    }
-    if (type == "ui_event" && version >= 7) {
-        if (!exact(msg, {"type", "screen", "element", "kind", "value"})) { fail("invalid_message"); return; }
-        for (const char* field : {"screen", "element", "kind", "value"})
-            if (!msg[field].is_string()) { fail("invalid_message"); return; }
-        const auto screen = msg["screen"].get<std::string>(), element = msg["element"].get<std::string>();
-        const auto kind = msg["kind"].get<std::string>(), value = msg["value"].get<std::string>();
-        const char* ids = "abcdefghijklmnopqrstuvwxyz0123456789_-";
-        if (screen.empty() || screen.size() > 32 || screen.find_first_not_of(ids) != std::string::npos ||
-            element.size() > 32 || element.find_first_not_of(ids) != std::string::npos ||
-            kind.size() > 16 || value.size() > 512) { fail("invalid_message"); return; }
-        if (!ready) { fail("not_ready"); return; }
-        if (app->host) app->host->ui_event(id, screen, element, kind, value);
-        return;
-    }
-    if (type == "game_result" && version >= 7) {
-        std::uint64_t command = 0;
-        if (!exact(msg, {"type", "id", "ok", "error", "value"}) || !sequence(msg["id"], command) ||
-            !msg["ok"].is_boolean() || !msg["error"].is_string() || msg["error"].get<std::string>().size() > 64) { fail("invalid_message"); return; }
-        if (!ready) { fail("not_ready"); return; }
-        if (app->host) app->host->game_result(id, command, msg["ok"].get<bool>(), msg["error"].get<std::string>(), msg["value"]);
-        return;
-    }
-    // A malformed command is invalid_message even before ready; a well-formed
-    // one before ready is not_ready.
-    std::uint64_t seq = 0;
-    bool respawn = type == "respawn";
-    double x = 0, y = 0;
-    if (type == "pose" && version >= 5) {
-        // v5: engine pose observed by this player's own bridge. Never a
-        // respawn destination; the server keeps choosing that.
-        vita::EnginePose pose;
-        const bool in_vehicle = version >= 7 && msg.contains("vehicle");
-        if (!(in_vehicle ? exact(msg, {"type", "seq", "position", "heading", "vehicle"})
-                         : exact(msg, {"type", "seq", "position", "heading"})) || !sequence(msg["seq"], seq) ||
-            !exact(msg["position"], {"x", "y", "z"}) || !msg["position"]["x"].is_number() ||
-            !msg["position"]["y"].is_number() || !msg["position"]["z"].is_number() || !msg["heading"].is_number()) {
-            fail("invalid_message"); return;
-        }
-        pose.x = msg["position"]["x"].get<double>(); pose.y = msg["position"]["y"].get<double>();
-        pose.z = msg["position"]["z"].get<double>(); pose.heading = msg["heading"].get<double>();
-        if (in_vehicle && !vehicle_pose(msg["vehicle"], pose)) { fail("invalid_message"); return; }
-        if (!ready) { fail("not_ready"); return; }
-        auto code = app->world.pose(id, seq, pose);
-        if (!code.empty()) { fail(code, code == "unknown_player" ? "connection_lost" : "protocol_error"); return; }
-        last_command = Clock::now();
-        return;
-    }
-    if (respawn) {
-        if (!exact(msg, {"type", "seq", "destination"}) || !sequence(msg["seq"], seq) ||
-            !msg["destination"].is_string() || msg["destination"] != "airport") { fail("invalid_message"); return; }
-    } else if (type == "input") {
-        if (!exact(msg, {"type", "seq", "movement"}) || !sequence(msg["seq"], seq) || !exact(msg["movement"], {"x", "y"}) ||
-            !msg["movement"]["x"].is_number() || !msg["movement"]["y"].is_number()) { fail("invalid_message"); return; }
-        x = msg["movement"]["x"].get<double>(); y = msg["movement"]["y"].get<double>();
-    } else { fail("invalid_message"); return; }
-    if (!ready) { fail("not_ready"); return; }
-    if (!respawn && (!std::isfinite(x) || !std::isfinite(y) || std::abs(x) > 1 || std::abs(y) > 1)) { fail("invalid_input"); return; }
-    std::string code = app->world.command(id, seq, respawn, static_cast<float>(x), static_cast<float>(y));
-    if (!code.empty()) { fail(code, code == "unknown_player" ? "connection_lost" : "protocol_error"); return; }
-    last_command = Clock::now();
 }
 void Session::reserve_join(std::string name) {
     std::string new_id;
+    if (app->accounts != App::Accounts::off) {
+        // Here, with nothing asynchronous before the reservation: two joins cannot both pass,
+        // and an old session only falls for one that the script accepted.
+        for (const auto& other : app->world.find_names(vita::name_key(name))) {
+            // The owner coming back after a dropped connection takes the place of the old session.
+            if (identity.empty()) { fail("name_in_use"); return; }
+            app->replace(other);
+        }
+    }
     auto code = app->world.reserve(room, name, new_id, 0);
     if (!code.empty()) { fail(code); return; }
     id = new_id;
+    ++app->metrics.joins;
     app->world.set_version(id, static_cast<std::uint32_t>(version));
+    if (app->accounts != App::Accounts::off && !identity.empty()) app->world.set_identified(id);
     admitting = true;
     insert_pending = true;
     auto self = shared_from_this();
@@ -454,8 +588,10 @@ void Session::pulse() {
 }
 void Session::queue(json message) {
     if (closing) return;
+    ++app->metrics.messages_out;
     if (writes.size() >= 256) { fail("event_backlog", "connection_lost"); return; }
     writes.push_back(message.dump());
+    app->metrics.bytes_out += writes.back().size();
     if (!writing) write();
 }
 void Session::write() {
@@ -484,6 +620,7 @@ void Session::write() {
 void Session::fail(const std::string& code, const std::string& why) {
     if (closing) return;
     closing = true; reason = why; timer.cancel();
+    app->metrics.refused(code);
     // Discard queued snapshots; the fatal error is the next frame.
     if (writing && writes.size() > 1) writes.erase(std::next(writes.begin()), writes.end());
     if (!writing) writes.clear();
@@ -520,16 +657,38 @@ struct HttpConnection : std::enable_shared_from_this<HttpConnection> {
     std::optional<http::response<http::string_body>> response;
     std::shared_ptr<App> app;
     std::shared_ptr<void> slot;
+    std::string ip;
     HttpConnection(tcp::socket&& socket, std::shared_ptr<App> app_, std::shared_ptr<void> slot_)
         : stream(std::move(socket)), app(std::move(app_)), slot(std::move(slot_)) {}
     void start() {
+        beast::error_code unknown;
+        if (auto end = stream.socket().remote_endpoint(unknown); !unknown) {
+            auto address = end.address();
+            if (address.is_v6() && address.to_v6().is_v4_mapped()) address = asio::ip::make_address_v4(asio::ip::v4_mapped, address.to_v6());
+            ip = address.to_string();
+        }
         stream.expires_after(5s);
         auto self = shared_from_this();
         http::async_read(stream, buffer, request, [self](beast::error_code ec, std::size_t) { if (!ec) self->route(); });
     }
     void route() {
+        if (app->trust_proxy && vita::loopback(ip)) {
+            // Only a proxy on this machine may speak for somebody else's address.
+            const auto header = std::string(request["X-Forwarded-For"]);
+            const auto comma = header.rfind(',');
+            auto last = comma == std::string::npos ? header : header.substr(comma + 1);
+            last.erase(0, last.find_first_not_of(' '));
+            beast::error_code bad;
+            const auto address = asio::ip::make_address(last, bad);
+            if (!bad) ip = address.to_string();
+        }
         if (request.target() == "/v1/ws" && ws::is_upgrade(request) && !app->stopping) {
-            auto session = std::make_shared<Session>(std::move(stream), app, std::move(slot));
+            auto place = app->limits.enter(ip, Clock::now());
+            if (!place) { app->metrics.refused("origin_limit"); respond(http::status::too_many_requests, "", "text/plain"); return; }
+            // The place by origin lives exactly as long as the connection slot.
+            auto held = std::make_shared<std::pair<std::shared_ptr<void>, std::shared_ptr<void>>>(std::move(slot), std::move(place));
+            auto session = std::make_shared<Session>(std::move(stream), app, std::static_pointer_cast<void>(held));
+            session->ip = ip;
             {
                 std::lock_guard lock(app->sessions_mutex);
                 app->sessions.erase(std::remove_if(app->sessions.begin(), app->sessions.end(),
@@ -547,6 +706,27 @@ struct HttpConnection : std::enable_shared_from_this<HttpConnection> {
             else if (request.target() == "/readyz") { status = app->storage.ready() ? http::status::ok : http::status::service_unavailable; }
             else if (request.target() == "/v1/status") { status = http::status::ok; body = app->status().dump(); content_type = "application/json"; }
         }
+        if (request.target().starts_with("/v1/admin/") || request.target() == "/v1/metrics") {
+            const std::string bearer = "Bearer ", given(request[http::field::authorization]);
+            if (app->admin_token.empty()) status = http::status::not_found;
+            else if (app->limits.blocked(ip, Clock::now())) status = http::status::too_many_requests;
+            else if (given.rfind(bearer, 0) != 0 || !vita::same_secret(given.substr(bearer.size()), app->admin_token)) {
+                app->limits.failed(ip, Clock::now());
+                status = http::status::unauthorized;
+            } else if (request.target() == "/v1/metrics") {
+                status = http::status::ok; body = app->metrics_text();
+                content_type = "text/plain; version=0.0.4";
+            } else {
+                json out;
+                const auto error = app->admin(request, out);
+                status = error.empty() ? http::status::ok : error == "not_found" ? http::status::not_found : http::status::bad_request;
+                body = (error.empty() ? out : json{{"error", error}}).dump();
+                content_type = "application/json";
+            }
+        }
+        respond(status, std::move(body), content_type);
+    }
+    void respond(http::status status, std::string body, const std::string& content_type) {
         response.emplace(status, request.version());
         response->set(http::field::content_type, content_type);
         response->keep_alive(false); response->body() = std::move(body); response->prepare_payload();
@@ -567,6 +747,142 @@ void App::accept() {
             } else { beast::error_code ignored; socket.close(ignored); }
         }
         if (!self->stopping && self->acceptor.is_open()) self->accept();
+    });
+}
+json App::players_json() {
+    json out = json::array();
+    std::lock_guard lock(sessions_mutex);
+    for (auto& weak : sessions) {
+        auto session = weak.lock();
+        if (!session || session->id.empty() || session->finalized) continue;
+        out.push_back({{"id", session->id}, {"name", session->name}, {"room", session->room}, {"ip", session->ip},
+            {"version", session->version}, {"ready", session->ready},
+            {"identified", accounts != Accounts::off && !session->identity.empty()}});
+    }
+    return out;
+}
+// Error code, or "". Trusted: the caller already proved VITA_ADMIN_TOKEN.
+std::string App::admin(const http::request<http::string_body>& request, json& out) {
+    const std::string target(request.target());
+    const auto op = target.substr(std::string("/v1/admin/").size());
+    if (request.method() == http::verb::get) {
+        if (op == "players") { out = players_json(); return ""; }
+        if (op == "bans") { out = storage.bans(); return ""; }
+        return "not_found";
+    }
+    if (request.method() != http::verb::post) return "not_found";
+    const json a = json::parse(request.body(), nullptr, false);
+    if (!a.is_object()) return "invalid_json";
+    auto text = [&](const char* key) { return a.contains(key) && a[key].is_string() ? a[key].get<std::string>() : std::string(); };
+    auto session_of = [&](const std::string& player) -> std::shared_ptr<Session> {
+        std::lock_guard lock(sessions_mutex);
+        for (auto& weak : sessions) if (auto session = weak.lock(); session && !session->finalized && session->id == player) return session;
+        return nullptr;
+    };
+    out = {{"ok", true}};
+    if (op == "kick") return world.kick(text("id")) ? "" : "unknown_player";
+    if (op == "message") {
+        std::size_t n = 0;
+        for (const auto& [player, p] : world.players())
+            if (text("room").empty() || p.room == text("room")) n += world.gamemode_message(p.room, player, text("text"));
+        out = {{"delivered", n}};
+        return "";
+    }
+    if (op == "ban" || op == "unban") {
+        // Without accounts a nickname proves nothing and a ban on it would never be looked at.
+        const bool named = accounts != Accounts::off;
+        if (op == "ban" && !named && !text("account").empty()) return "accounts_off";
+        std::vector<std::pair<std::string, std::string>> targets;
+        if (!text("account").empty()) targets.emplace_back("account", text("account"));
+        if (!text("ip").empty()) targets.emplace_back("ip", text("ip"));
+        if (auto player = text("id"); !player.empty()) {
+            auto session = session_of(player);
+            if (!session) return "unknown_player";
+            // A guest's nickname belongs to nobody: ban the address instead.
+            if (!named || session->identity.empty()) targets.emplace_back("ip", session->ip);
+            else targets.emplace_back("account", session->name);
+        }
+        if (targets.empty()) return "invalid_target";
+        if (a.contains("minutes") && !a["minutes"].is_number_integer()) return "invalid_minutes";
+        bool done = true;
+        for (const auto& [kind, value] : targets)
+            done = (op == "ban" ? storage.ban(kind, value, a.value("minutes", std::int64_t{0}), text("reason")) : storage.unban(kind, value)) && done;
+        if (!done) return op == "ban" ? "invalid_target" : "not_banned";
+        if (op == "ban") {
+            std::vector<std::string> out_now;
+            {
+                std::lock_guard lock(sessions_mutex);
+                for (auto& weak : sessions) {
+                    auto session = weak.lock();
+                    if (!session || session->id.empty()) continue;
+                    for (const auto& [kind, value] : targets)
+                        if (kind == "ip" ? session->ip == value : vita::name_key(session->name) == vita::name_key(value)) out_now.push_back(session->id);
+                }
+            }
+            for (const auto& player : out_now) world.kick(player);
+            out["kicked"] = out_now.size();
+        }
+        return "";
+    }
+    if (op == "release") return storage.release_name(text("account")) ? "" : "unknown_account";
+    if (op == "backup") {
+        std::string name;
+        auto error = backup_now(name);
+        out["file"] = name;
+        return error;
+    }
+    return "not_found";
+}
+std::string App::metrics_text() {
+    auto [players, rooms] = world.counts();
+    std::size_t entities = 0;
+    for (const auto& [_, room] : world.shared_rooms()) entities += room.entities().size();
+    return metrics.text({{"vita_players", players}, {"vita_rooms", rooms}, {"vita_entities", entities},
+        {"vita_connections", connections.load()}, {"vita_script_host_up", host && host->running() ? 1 : 0}});
+}
+std::string App::backup_now(std::string& name) {
+    if (backup_dir.empty()) return "backup_not_configured";
+    std::error_code ec;
+    std::filesystem::create_directories(backup_dir, ec);
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    char stamp[32];
+    std::tm parts{};
+#ifdef _WIN32
+    gmtime_s(&parts, &now);
+#else
+    gmtime_r(&now, &parts);
+#endif
+    std::strftime(stamp, sizeof stamp, "vita-%Y%m%dT%H%M%SZ.db", &parts);
+    const auto file = backup_dir / stamp;
+    auto partial = file;
+    partial += ".part";
+    std::filesystem::remove(partial, ec);
+    if (auto error = storage.backup(vita::platform::text(partial)); !error.empty()) { std::filesystem::remove(partial, ec); return error; }
+    std::filesystem::rename(partial, file, ec);
+    if (ec) return "rename_failed";
+    name = stamp;
+    ++metrics.backups;
+    std::vector<std::filesystem::path> old;
+    for (const auto& entry : std::filesystem::directory_iterator(backup_dir, ec)) {
+        const auto n = vita::platform::text(entry.path().filename());
+        if (n.rfind("vita-2", 0) == 0 && n.size() == 24 && n.ends_with(".db")) old.push_back(entry.path());
+    }
+    std::sort(old.begin(), old.end());
+    while (old.size() > backup_keep) { std::filesystem::remove(old.front(), ec); old.erase(old.begin()); }
+    return "";
+}
+void App::schedule_backup() {
+    if (backup_every.count() == 0 || stopping) return;
+    backup_timer.expires_after(backup_every);
+    auto self = shared_from_this();
+    backup_timer.async_wait([self](beast::error_code ec) {
+        if (ec || self->stopping) return;
+        asio::post(self->workers, [self] {
+            std::string name;
+            const auto error = self->backup_now(name);
+            std::cerr << (error.empty() ? "backup written: " + name + "\n" : "backup failed: " + error + "\n");
+        });
+        self->schedule_backup();
     });
 }
 using vita::platform::env;
@@ -628,6 +944,31 @@ int main() {
         const auto flag = env("VITA_PUBLIC", "0");
         if (flag != "0" && flag != "1") throw std::runtime_error("VITA_PUBLIC must be 0 or 1");
         app->open = flag == "1";
+        app->admin_token = env("VITA_ADMIN_TOKEN");
+        if (!app->admin_token.empty() && app->admin_token.size() < 24) throw std::runtime_error("VITA_ADMIN_TOKEN must contain at least 24 characters");
+        // An open server keeps nicknames from being taken over unless told otherwise.
+        const auto accounts = env("VITA_ACCOUNTS", app->open ? "optional" : "off");
+        if (accounts == "required") app->accounts = App::Accounts::required;
+        else if (accounts == "optional") app->accounts = App::Accounts::optional;
+        else if (accounts != "off") throw std::runtime_error("VITA_ACCOUNTS must be off, optional, or required");
+        if (const auto file = env("VITA_ROOMS_FILE"); !file.empty()) {
+            std::ifstream in(vita::platform::path(file));
+            const auto config = json::parse(in, nullptr, false);
+            if (!config.is_object() || !config.contains("rooms") || !config["rooms"].is_object())
+                throw std::runtime_error("VITA_ROOMS_FILE must be a JSON file with a \"rooms\" object");
+            for (auto it = config["rooms"].begin(); it != config["rooms"].end(); ++it) {
+                if (!vita::valid_room(it.key()) || !it->is_object() || !it->contains("token") || !(*it)["token"].is_string() ||
+                    (*it)["token"].get<std::string>().size() < 24) throw std::runtime_error("VITA_ROOMS_FILE: room " + it.key() + " needs a token of 24+ characters");
+                app->room_tokens[it.key()] = (*it)["token"].get<std::string>();
+            }
+        }
+        app->trust_proxy = env("VITA_TRUST_PROXY", "0") == "1";
+        app->limits.configure(std::stoul(env("VITA_MAX_PER_IP", "16")), std::stoul(env("VITA_JOINS_PER_MINUTE", "40")),
+            env("VITA_LIMIT_LOOPBACK", "0") == "1");
+        app->backup_dir = vita::platform::path(env("VITA_BACKUP_DIR"));
+        app->backup_every = std::chrono::minutes(std::stoul(env("VITA_BACKUP_MINUTES", "0")));
+        app->backup_keep = std::max(1UL, std::stoul(env("VITA_BACKUP_KEEP", "7")));
+        if (app->backup_every.count() != 0 && app->backup_dir.empty()) throw std::runtime_error("VITA_BACKUP_MINUTES needs VITA_BACKUP_DIR");
         app->server_name = env("VITA_SERVER_NAME", "VITA");
         app->server_description = env("VITA_SERVER_DESCRIPTION");
         app->lobby = env("VITA_LOBBY", "amigos");
@@ -649,6 +990,19 @@ int main() {
                 !vita::valid_pose(point)) throw std::runtime_error("VITA_AIRPORT_ENGINE must be x,y,z,heading within engine bounds");
             app->world.set_engine_airport(point);
         }
+        // Shared world each room starts with (protocol v8): {"rooms":{"*":{...},"name":{...}}}.
+        if (const auto file = env("VITA_WORLD_FILE"); !file.empty()) {
+            std::ifstream in(vita::platform::path(file));
+            const auto config = json::parse(in, nullptr, false);
+            if (!config.is_object() || !config.contains("rooms") || !config["rooms"].is_object())
+                throw std::runtime_error("VITA_WORLD_FILE must be a JSON file with a \"rooms\" object");
+            for (auto it = config["rooms"].begin(); it != config["rooms"].end(); ++it)
+                if (auto error = app->world.set_room_defaults(it.key() == "*" ? "" : it.key(), *it); !error.empty())
+                    throw std::runtime_error("VITA_WORLD_FILE: room " + it.key() + ": " + error);
+        }
+        const auto radius = std::stod(env("VITA_STREAM_RADIUS", "0"));
+        if (!(radius == 0 || (radius >= 50 && radius <= 20000))) throw std::runtime_error("VITA_STREAM_RADIUS must be 0 or 50..20000");
+        app->world.set_stream_radius(radius);
         for (auto version : app->storage.initialize()) std::cerr << "applied migration " << version << '\n';
         if (auto orphans = app->storage.reconcile_orphans())
             std::cerr << orphans << " session(s) left open by a previous process marked server_restart\n";
@@ -703,6 +1057,7 @@ int main() {
         if (env("VITA_STOP_ON_STDIN") == "1") stop_on_input_end(io, app);
         app->signals.async_wait([app](beast::error_code ec, int) { if (!ec) app->stop(); });
         app->tick(); app->accept();
+        app->schedule_backup();
         if (app->announcer) app->announcer->start();
         std::cerr << "VITA native server listening on " << bind << "; game adapter unavailable\n";
         io.run();

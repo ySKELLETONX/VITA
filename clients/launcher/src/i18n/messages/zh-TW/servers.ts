@@ -58,5 +58,12 @@ export default {
     invalid_identity: "伺服器不接受此暱稱。",
     join_denied: "伺服器拒絕了你的進入。",
     protocol_mismatch: "伺服器使用不同的 VITA 版本。",
+    name_taken: "此暱稱在該伺服器上屬於其他玩家。",
+    name_in_use: "此暱稱已有另一個工作階段，請稍後再試。",
+    banned: "你已被此伺服器封鎖。",
+    identity_required: "此伺服器只接受有身分的玩家。",
+    too_many_names: "你在此伺服器上已有三個暱稱。",
+    replaced: "你已從其他地方進入此伺服器。",
+    kicked: "你已被移出伺服器。",
   },
 } satisfies Translation<typeof en>

@@ -1,4 +1,5 @@
 #include "storage.hpp"
+#include "sha256.hpp"
 
 #include <sqlite3.h>
 
@@ -105,7 +106,15 @@ std::span<const Migration> Storage::migrations() { return embedded; }
 
 // `path` is UTF-8, as SQLite takes it on every system.
 Storage::Storage(std::string path) : path_(std::move(path)) {
-  if (path_.empty()) return;
+  if (path_.empty()) {
+    if (sqlite3_open(":memory:", &accounts_) != SQLITE_OK) {
+      sqlite3_close(accounts_);
+      throw std::runtime_error("SQLite could not open memory");
+    }
+    for (const auto& m : embedded)
+      if (std::string(m.description) == "accounts") script(accounts_, m.sql);
+    return;
+  }
   if (sqlite3_open_v2(path_.c_str(), &db_, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX,
                       nullptr) != SQLITE_OK) {
     const std::string why = db_ ? sqlite3_errmsg(db_) : "out of memory";
@@ -117,13 +126,17 @@ Storage::Storage(std::string path) : path_(std::move(path)) {
     // WAL lets a backup read while the server writes; FULL keeps every committed
     // session and gamemode value across a power cut.
     script(db_, "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON");
+    accounts_ = db_;
   } catch (...) {
     sqlite3_close(db_);
     throw;
   }
 }
 
-Storage::~Storage() { sqlite3_close(db_); }
+Storage::~Storage() {
+  if (accounts_ != db_) sqlite3_close(accounts_);
+  sqlite3_close(db_);
+}
 
 bool Storage::ready() const {
   if (!db_) return true;
@@ -256,5 +269,111 @@ std::optional<std::int64_t> Storage::gamemode_put(const std::string& mode, const
   const auto revision = update.integer(0);
   update.step();
   return revision;
+}
+
+std::string name_key(const std::string& name) {
+  std::string out;
+  for (unsigned char c : name) {
+    if (c == ' ' || c == '\t') {
+      if (!out.empty() && out.back() != ' ') out += ' ';
+    } else {
+      out += static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    }
+  }
+  while (!out.empty() && out.back() == ' ') out.pop_back();
+  return out;
+}
+
+std::string Storage::authenticate(const std::string& name, const std::string& secret, const std::string& ip, bool required) const {
+  const auto key = name_key(name);
+  std::lock_guard lock(mutex_);
+  Statement banned(accounts_, "SELECT 1 FROM vita_bans WHERE ((kind = 'ip' AND value = ?) OR (kind = 'account' AND value = ?)) "
+                              "AND (expires_at IS NULL OR expires_at > unixepoch())");
+  if (banned.bind(ip).bind(key).step()) return "banned";
+  Statement found(accounts_, "SELECT secret_hash FROM vita_accounts WHERE name_key = ?");
+  const bool known = found.bind(key).step();
+  if (secret.empty()) return known ? "name_taken" : required ? "identity_required" : "";
+  const auto hash = sha256_hex(secret);
+  if (known && !same_secret(found.text(0), hash)) return "name_taken";
+  // A banned player does not get around it with another nickname, new or already registered, and the same launcher.
+  Statement same(accounts_, "SELECT 1 FROM vita_accounts a JOIN vita_bans b ON b.kind = 'account' AND b.value = a.name_key "
+                            "WHERE a.secret_hash = ? AND (b.expires_at IS NULL OR b.expires_at > unixepoch())");
+  if (same.bind(hash).step()) return "banned";
+  if (known) {
+    Statement seen(accounts_, "UPDATE vita_accounts SET last_seen = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), display_name = ? WHERE name_key = ?");
+    seen.bind(name).bind(key).step();
+    return "";
+  }
+  Statement count(accounts_, "SELECT count(*) FROM vita_accounts WHERE secret_hash = ?");
+  if (count.bind(hash).step() && count.integer(0) >= 3) return "too_many_names";
+  Statement insert(accounts_, "INSERT INTO vita_accounts (name_key, display_name, secret_hash) VALUES (?, ?, ?)");
+  insert.bind(key).bind(name).bind(hash).step();
+  return "";
+}
+
+bool Storage::ban(const std::string& kind, const std::string& value, std::int64_t minutes, const std::string& reason) const {
+  const auto stored = kind == "account" ? name_key(value) : value;
+  if ((kind != "account" && kind != "ip") || stored.empty() || stored.size() > 96 || minutes < 0 || minutes > 5256000) return false;
+  std::lock_guard lock(mutex_);
+  Statement put(accounts_, "INSERT INTO vita_bans (kind, value, reason, expires_at) "
+                           "VALUES (?, ?, ?, CASE WHEN ? > 0 THEN unixepoch() + ? * 60 END) "
+                           "ON CONFLICT (kind, value) DO UPDATE SET reason = excluded.reason, expires_at = excluded.expires_at");
+  put.bind(kind).bind(stored).bind(reason.substr(0, 200)).bind(minutes).bind(minutes).step();
+  return true;
+}
+bool Storage::unban(const std::string& kind, const std::string& value) const {
+  std::lock_guard lock(mutex_);
+  Statement remove(accounts_, "DELETE FROM vita_bans WHERE kind = ? AND value = ?");
+  remove.bind(kind).bind(kind == "account" ? name_key(value) : value).step();
+  return sqlite3_changes(accounts_) > 0;
+}
+Json Storage::bans() const {
+  std::lock_guard lock(mutex_);
+  Json out = Json::array();
+  Statement query(accounts_, "SELECT kind, value, reason, created_at, coalesce(expires_at, 0) FROM vita_bans "
+                             "WHERE expires_at IS NULL OR expires_at > unixepoch() ORDER BY created_at LIMIT 1000");
+  while (query.step())
+    out.push_back({{"kind", query.text(0)}, {"value", query.text(1)}, {"reason", query.text(2)}, {"created_at", query.text(3)},
+                   {"expires_at", query.integer(4) ? Json(query.integer(4)) : Json(nullptr)}});
+  return out;
+}
+bool Storage::release_name(const std::string& name) const {
+  std::lock_guard lock(mutex_);
+  Statement remove(accounts_, "DELETE FROM vita_accounts WHERE name_key = ?");
+  remove.bind(name_key(name)).step();
+  return sqlite3_changes(accounts_) > 0;
+}
+
+// Its own read connection: the copy never holds the server's lock.
+std::string Storage::backup(const std::string& file) const {
+  if (!db_) return "memory_storage";
+  sqlite3 *from = nullptr, *to = nullptr;
+  std::string error;
+  if (sqlite3_open_v2(path_.c_str(), &from, SQLITE_OPEN_READONLY, nullptr) != SQLITE_OK ||
+      sqlite3_open_v2(file.c_str(), &to, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr) != SQLITE_OK) {
+    error = to ? sqlite3_errmsg(to) : from ? sqlite3_errmsg(from) : "out of memory";
+  } else {
+    sqlite3_busy_timeout(from, 5000);
+    if (auto* job = sqlite3_backup_init(to, "main", from, "main")) {
+      int code = SQLITE_OK;
+      while (code == SQLITE_OK || code == SQLITE_BUSY || code == SQLITE_LOCKED) {
+        code = sqlite3_backup_step(job, 256);
+        if (code == SQLITE_BUSY || code == SQLITE_LOCKED) sqlite3_sleep(50);
+      }
+      sqlite3_backup_finish(job);
+    }
+    if (sqlite3_errcode(to) != SQLITE_OK) error = sqlite3_errmsg(to);
+    if (error.empty()) {
+      sqlite3_stmt* check = nullptr;
+      if (sqlite3_prepare_v2(to, "PRAGMA integrity_check", -1, &check, nullptr) != SQLITE_OK || sqlite3_step(check) != SQLITE_ROW ||
+          std::string(reinterpret_cast<const char*>(sqlite3_column_text(check, 0))) != "ok") error = "integrity_check failed";
+      sqlite3_finalize(check);
+      // One plain file: no -wal beside the copy.
+      sqlite3_exec(to, "PRAGMA journal_mode = DELETE", nullptr, nullptr, nullptr);
+    }
+  }
+  sqlite3_close(to);
+  sqlite3_close(from);
+  return error;
 }
 }  // namespace vita

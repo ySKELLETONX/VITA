@@ -99,7 +99,7 @@ internal sealed class Host : SynchronizationContext
                 {
                     var id = p.GetProperty("id").GetString()!;
                     _players[id] = new(this, id, p.GetProperty("name").GetString()!, p.GetProperty("room").GetString()!)
-                    { Pose = ReadPose(p.GetProperty("pose")), Operations = ReadOps(p.GetProperty("ops")) };
+                    { Pose = ReadPose(p.GetProperty("pose")), Operations = ReadOps(p.GetProperty("ops")), Identified = p.GetProperty("identified").GetBoolean() };
                 }
                 // Screens left by a previous host process have no handlers anymore.
                 foreach (var p in _players.Values.Where(p => p.Supports("ui.clear")))
@@ -123,7 +123,7 @@ internal sealed class Host : SynchronizationContext
             {
                 var id = f.GetProperty("player").GetString()!;
                 var player = _players[id] = new(this, id, f.GetProperty("name").GetString()!, f.GetProperty("room").GetString()!)
-                { Operations = ReadOps(f.GetProperty("ops")) };
+                { Operations = ReadOps(f.GetProperty("ops")), Identified = f.GetProperty("identified").GetBoolean() };
                 Event("OnPlayerJoined", () => _script.OnPlayerJoinedAsync(player));
                 break;
             }
@@ -174,6 +174,22 @@ internal sealed class Host : SynchronizationContext
                     Event("OnUiEvent", () => _script.OnUiEventAsync(user, e));
                 }
                 break;
+            case "player_damage":
+                if (FindPlayer(f.GetProperty("player").GetString()!) is { } victim)
+                {
+                    var (attacker, amount) = (FindPlayer(f.GetProperty("from").GetString()!), f.GetProperty("amount").GetInt32());
+                    Event("OnPlayerDamage", () => _script.OnPlayerDamageAsync(victim, attacker, amount));
+                }
+                break;
+            case "entity_event":
+            {
+                var entity = _script.Server.World(f.GetProperty("room").GetString()!).Entity(f.GetProperty("entity").GetInt64());
+                var actor = f.GetProperty("player").GetString();
+                var e = new EntityEvent(entity, f.GetProperty("event").GetString()!, string.IsNullOrEmpty(actor) ? null : actor,
+                    f.GetProperty("amount").GetInt32());
+                Event("OnEntityEvent", () => _script.OnEntityEventAsync(e));
+                break;
+            }
             case "result":
                 if (!_requests.Remove(f.GetProperty("id").GetInt64(), out var waiting)) break;
                 if (f.GetProperty("ok").GetBoolean()) waiting.SetResult(f.GetProperty("value").Clone());

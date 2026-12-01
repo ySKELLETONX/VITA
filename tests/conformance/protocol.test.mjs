@@ -13,7 +13,7 @@ test('status separates network and game capabilities', async () => {
     const status = await server.status();
     assert.equal(status.project, 'VITA');
     assert.equal(status.protocol, PROTOCOL_VERSION);
-    assert.deepEqual(status.protocols, [4, 5, 6, 7]);
+    assert.deepEqual(status.protocols, [4, 5, 6, 7, 8]);
     assert.equal(status.tick_hz, 20);
     assert.equal(status.players, 0);
     assert.equal(status.rooms, 0);
@@ -22,7 +22,8 @@ test('status separates network and game capabilities', async () => {
     assert.deepEqual(status.network, { rooms: true, per_connection_ids: true, join_leave_events: true,
       ready_handshake: true, ready_timeout_ms: 1234, respawn: 'server_authoritative_simulation',
       position_authority: 'server_simulation_2d', session_resume: false, engine_pose_relay: 'v5_client_reported',
-      gamemode_messages: 'v6_targeted', game_commands: 'v7_client_executed', vehicle_appearance: 'v7_client_reported', pose_policy: 'off' });
+      gamemode_messages: 'v6_targeted', game_commands: 'v7_client_executed', vehicle_appearance: 'v7_client_reported',
+      shared_world: 'v8', stream_radius: 0, pose_policy: 'off' });
     assert.equal(status.script_host, 'none');
     assert.deepEqual(status.game, { adapter: 'not_implemented', entity_sync: false, engine_respawn: false,
       engine_observed_ready: false, airport_engine_coordinates_verified: false, airport_engine_point_configured: false });

@@ -19,7 +19,7 @@ class PoseAuthority {
 
   // A jump the server itself ordered (spawn, respawn, teleport command).
   void grant(const Pose& target, Clock::time_point now, std::chrono::seconds window = std::chrono::seconds(60)) {
-    grant_ = target;
+    grant_ = Point{target.x, target.y, target.z};
     grant_until_ = now + window;
   }
   Verdict check(const Pose& pose, Clock::time_point now, double max_speed) {
@@ -48,13 +48,14 @@ class PoseAuthority {
 
  private:
   static double cap(double speed) { return speed * 2 + slack; }
-  static double distance(const Pose& a, const Pose& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+  struct Point { double x = 0, y = 0, z = 0; };
+  static double distance(const Pose& a, const Point& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
   void accept(const Pose& p, Clock::time_point now, double budget) {
-    anchor_ = p;
+    anchor_ = Point{p.x, p.y, p.z};
     at_ = now;
     budget_ = budget;
   }
-  std::optional<Pose> anchor_, grant_;
+  std::optional<Point> anchor_, grant_;
   Clock::time_point at_{}, grant_until_{};
   double budget_ = 0;
 };

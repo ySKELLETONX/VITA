@@ -47,7 +47,7 @@ export async function startServer({ readyTimeoutMs, env = {} } = {}) {
     async waitStatus(predicate, ms = 3000) {
       const deadline = Date.now() + ms;
       let last;
-      while (Date.now() < deadline) {
+      while (Date.now() < deadline && child.exitCode === null) {
         try { last = await server.status(); if (predicate(last)) return last; } catch { /* starting */ }
         await sleep(20);
       }
@@ -151,9 +151,9 @@ export class Peer {
   }
 }
 
-export async function join(server, room, name, { token = TOKEN, version = PROTOCOL_VERSION } = {}) {
+export async function join(server, room, name, { token = TOKEN, version = PROTOCOL_VERSION, identity } = {}) {
   const peer = new Peer(server.url);
-  await peer.send({ type: 'join', version, token, room, name });
+  await peer.send({ type: 'join', version, token, room, name, ...(identity ? { identity } : {}) });
   return peer;
 }
 

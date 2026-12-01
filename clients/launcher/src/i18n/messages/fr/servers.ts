@@ -58,5 +58,12 @@ export default {
     invalid_identity: "Le serveur n’a pas accepté ce pseudo.",
     join_denied: "Le serveur a refusé votre entrée.",
     protocol_mismatch: "Le serveur utilise une autre version de VITA.",
+    name_taken: "Ce pseudo appartient à un autre joueur sur ce serveur.",
+    name_in_use: "Une autre session avec ce pseudo est ouverte. Réessayez dans un instant.",
+    banned: "Ce serveur vous a banni.",
+    identity_required: "Ce serveur n’accepte que les joueurs avec une identité.",
+    too_many_names: "Vous avez déjà trois pseudos sur ce serveur.",
+    replaced: "Vous êtes entré sur ce serveur depuis un autre endroit.",
+    kicked: "Vous avez été exclu du serveur.",
   },
 } satisfies Translation<typeof en>

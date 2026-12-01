@@ -67,6 +67,22 @@ class FakeEngine:
         return 0x500, 0, 0
 
 
+class FakeSpawner:
+    def __init__(self, kinds):
+        self.kinds, self.asked = kinds, []
+
+    def model_is(self, native, h, world):
+        kind = self.kinds[h]
+        return None if kind is None else kind == {0x44604E0: "ped", 0x4460540: "vehicle"}[native]
+
+    def ped(self, mid, pos, q):
+        self.asked.append(mid)
+        return 1
+
+    def poll(self, slot):
+        return NPC
+
+
 class EngineApiTests(unittest.TestCase):
     def setUp(self):
         self.e = FakeEngine()
@@ -136,7 +152,7 @@ class EngineApiTests(unittest.TestCase):
         self.assertEqual(self.full.execute("npc.damage", {**v, "amount": 1})[1], "invalid_handle")
         self.e.p.g.mem[NPC + 0x20] = 77
         self.assertEqual(self.full.execute("entity.delete", v)[1], "invalid_handle")
-        self.assertEqual(self.full.execute("npc.create", {**at, "model": 6})[1], "model_not_loaded")
+        self.assertEqual(self.full.execute("npc.create", {**at, "model": "0xaa"})[1], "unsupported")  # sem Spawner
         self.full.execute("npc.create", at)
         self.full.cleanup()
         self.assertEqual((self.e.deleted, self.full.handles), ([NPC], {}))
@@ -151,7 +167,7 @@ class EngineApiTests(unittest.TestCase):
                 return set(self.live)
 
             def id_of(self, h):
-                return {0xAA: 8, 0xBB: 9}.get(h)
+                return {0xAA: 8, 0xBB: 9, 0xDD: 7}.get(h)
 
             def model_id(self, _v):
                 return 8
@@ -174,11 +190,24 @@ class EngineApiTests(unittest.TestCase):
 
         fake = FakeVehicles()
         g.mem[veh + 0x20] = 55
-        a = api.EngineApi(self.e, lambda: self.pose, lambda p: True, vehicles=fake)
+        spawner = FakeSpawner({0xAA: "vehicle", 0xBB: "ped", 0xDD: None})
+        a = api.EngineApi(self.e, lambda: self.pose, lambda p: True, vehicles=fake, spawner=spawner)
         self.assertNotIn("vehicle.create", self.full.ops)
         at = {"x": 1, "y": 2, "z": 3, "heading": 0}
         self.assertEqual(a.execute("vehicle.create", {**at, "model": "0xcc"})[1], "unknown_model")
-        self.assertEqual(a.execute("vehicle.create", {**at, "model": "0xbb"})[1], "model_not_loaded")
+        self.assertEqual(a.execute("vehicle.create", {**at, "model": "0xbb"})[1], "wrong_model_type")
+        self.assertEqual(a.execute("vehicle.create", {**at, "model": "0xdd"})[1], "game_timeout")  # o jogo não respondeu
+        self.assertEqual(a.execute("npc.create", {**at, "model": "0xaa"})[1], "wrong_model_type")
+        ok, _, npc = a.execute("npc.create", {**at, "model": "0xbb"})
+        self.assertTrue(ok)
+        self.e.p.g.live.append(NPC)
+        self.assertEqual(spawner.asked[0], 9)
+        self.assertTrue(a.execute("npc.weapon", {**npc, "collection": 0x1234})[0])
+        ped, _, func, args, nargs = self.e.posts[-1]
+        self.assertEqual((ped, func, nargs), (NPC, BASE + 0x4A87EA0, 4))
+        self.assertEqual(struct.unpack_from("<2q", args, 16), (0x1234, 0x066532DD))
+        self.assertEqual(a.execute("npc.weapon", {**npc, "collection": 0})[1], "invalid_command")
+        self.assertTrue(a.execute("entity.delete", npc)[0])
         ok, _, v = a.execute("vehicle.create", {**at, "model": "0xaa"})
         self.assertTrue(ok)
         self.assertEqual(fake.created[0][0], 8)
@@ -193,6 +222,11 @@ class EngineApiTests(unittest.TestCase):
         fake.occupied = {}
         self.assertTrue(a.execute("entity.delete", v)[0])
         self.assertEqual((fake.live, a.handles), ({0x4000}, {}))
+
+    def test_natives_that_need_a_script_thread_are_refused(self):
+        a = api.EngineApi(self.e, lambda: self.pose, lambda p: True, True, True, {1: 0x3CD53C0})
+        self.assertEqual(a.execute("native.call", {"hash": "0x1", "args": []})[1], "needs_script_thread")
+        self.assertEqual(self.e.posts, [])
 
     def test_native_call_encoding(self):
         call = lambda *a: self.full.execute("native.call", {"hash": "0x00000000000000ab", "args": list(a)})  # noqa: E731

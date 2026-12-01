@@ -75,7 +75,7 @@ class AnalyseTests(unittest.TestCase):
 
 class PagesTests(unittest.TestCase):
     def test_listed_api_exists_in_csharp(self):
-        source = read("gamemodes", "csharp", "Host", "Api.cs") + read("gamemodes", "csharp", "Host", "Ui.cs")
+        source = read("gamemodes", "csharp", "Host", "Api.cs") + read("gamemodes", "csharp", "Host", "Ui.cs") + read("gamemodes", "csharp", "Host", "World.cs")
         names = re.findall(r'^      \["(\w+)[(<"]', read("docs", "developers", "natives-info.js"), re.M)
         self.assertGreater(len(names), 40)
         self.assertEqual([n for n in names if not re.search(rf"\b{n}\b", source)], [])

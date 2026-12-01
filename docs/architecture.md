@@ -160,6 +160,10 @@ O comando `respawn` continua aceitando apenas `seq` e `destination:"airport"`; o
 
 Na v6, gamemodes podem enviar mensagens direcionadas a jogadores. Na v7, clientes anunciam capacidades, executam `game_command` e devolvem `game_result`; a pose pode incluir veículo e especificação de aparência. O servidor valida forma e limites, mas não observa diretamente a engine. Veja [API C# persistente](csharp-host-api.md) e [testes de conformidade](../tests/conformance).
 
+## Extensão v8: mundo da sala
+
+Hora, clima, densidade, polícia, objetos e entidades da sala, com um dono por entidade; contas, administração e limites: [mundo compartilhado](shared-world.md). `World` guarda um `SharedRoom` por sala e envia `world`/`entities` antes dos eventos e do snapshot; os ticks nunca recuam. Versões 4 a 7 não mudaram.
+
 ## Entrada aberta, diretório e launcher
 
 Com `VITA_PUBLIC=1`, um `join` com `token` vazio é aceito **somente** na sala `VITA_LOBBY`; em outra sala, ou com token errado, a resposta continua `unauthorized`. O formato do `join` não muda. Com `VITA_PUBLIC=0` (padrão) o token é sempre exigido. `/v1/status` publica `server`: `name`, `description`, `open`, `lobby`, `lobby_players` e `max_players`.

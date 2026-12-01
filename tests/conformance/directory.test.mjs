@@ -17,9 +17,9 @@ async function open(options) {
 }
 const STATUS = { project: 'VITA', protocols: [4, 7], players: 3, server: { name: 'A', open: true, lobby: 'amigos', lobby_players: 2, max_players: 32 } };
 
-async function hello(server, room, token) {
+async function hello(server, room, token, name = 'Guest') {
   const peer = new Peer(server.url);
-  await peer.send({ type: 'join', version: PROTOCOL_VERSION, token, room, name: 'Guest' });
+  await peer.send({ type: 'join', version: PROTOCOL_VERSION, token, room, name });
   return peer;
 }
 
@@ -40,7 +40,7 @@ test('an open server takes a nickname alone, only in its lobby', async () => {
     assert.equal((await guest.receive()).type, 'welcome');
     await (await hello(server, 'outra', '')).expectError('unauthorized');
     await (await hello(server, 'praia', 'wrong')).expectError('unauthorized');
-    const owner = await hello(server, 'outra', TOKEN);
+    const owner = await hello(server, 'outra', TOKEN, 'Owner');
     assert.equal((await owner.receive()).type, 'welcome');
     guest.close(); owner.close();
   } finally { await server.stop(); }

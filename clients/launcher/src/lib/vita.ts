@@ -36,6 +36,7 @@ export interface VitaState {
 const ERRORS = [
   "nickname", "address", "too_many", "platform", "bridge_missing", "bridge_failed", "in_session", "offline", "closed", "entry_point",
   "game_exited", "runtime_unsupported", "unauthorized", "invalid_identity", "join_denied", "protocol_mismatch",
+  "name_taken", "name_in_use", "banned", "identity_required", "too_many_names", "replaced", "kicked",
 ] as const
 type VitaError = (typeof ERRORS)[number]
 

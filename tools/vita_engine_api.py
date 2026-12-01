@@ -32,6 +32,11 @@ GET_ENTITY_HEALTH, SET_ENTITY_HEALTH, DAMAGE_PED = 0x3C09F50, 0x3C13BE0, 0x4BD88
 # args: +0 referência (gravada pelo stub), +0x10 handler, +0x18 argumentos da native.
 THUNK = bytes.fromhex("488b01488b50104883c018488901ffe2")
 MAX_NPCS, MAX_VEHICLES, MAX_HEALTH, TIMEOUT, VEHICLE_TIMEOUT = 32, 16, 100_000, 5.0, 7.0
+SPAWN_TIMEOUT = 8.0                                        # s, com streaming do modelo
+GIVE_COLLECTION, LOADOUT = 0x4A87EA0, 0x066532DD
+# Natives que só funcionam dentro de uma thread de script: fora dela derrubam o jogo.
+# PAUSE_CLOCK caiu em 0x29974e8 em 30/11/2026 (tools/research/script_context_check.py).
+NATIVE_DENY = frozenset((0x3CD53C0,))
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -59,12 +64,12 @@ def point(args):
 
 class EngineApi:
     def __init__(self, engine, local_pose, teleport, allow_unverified=False, allow_natives=False,
-                 natives=None, vehicles=None, ui=None):
+                 natives=None, vehicles=None, ui=None, spawner=None, world=None):
         """engine: player_teleport.Teleporter; local_pose(): (ped, (x,y,z), heading) ou None;
         teleport((x,y,z,h)) -> bool, com a confirmação por leitura da ponte;
         vehicles: vehicles.Vehicles com engine (opcional); ui: UiProcess (VITA_UI=0 desliga)."""
         self.engine, self.local_pose, self.teleport = engine, local_pose, teleport
-        self.vehicles = vehicles
+        self.vehicles, self.spawner, self.world = vehicles, spawner, world
         self.allow_unverified = allow_unverified
         pid = getattr(engine.p.g, "pid", None)
         if ui is None and pid and os.environ.get("VITA_UI") != "0":
@@ -82,6 +87,7 @@ class EngineApi:
         if vehicles is not None:
             self.ops["vehicle.create"] = self.vehicle_create
             self.ops["vehicle.seat"] = self.vehicle_seat
+        self.ops["npc.weapon"] = self.npc_weapon
         if ui is not None:
             self.ops.update(ui.ops)  # janela acima do jogo; não toca na memória dele
         if allow_natives:
@@ -183,14 +189,46 @@ class EngineApi:
     def npc_create(self, args):
         if self.count("npc") >= MAX_NPCS:
             raise CommandError("limit")
-        model = args.get("model")
         own = self.engine.model_id(self.me())
-        if model is not None and integer(args, "model", 0, 2**32 - 1) != own:
-            # Outro modelo exige carregar o recurso antes; esse passo não foi demonstrado.
-            raise CommandError("model_not_loaded")
-        ped = self.engine.create_ped(own, *point(args), engine_heading(num(args, "heading", -360, 360, 0)))
-        self.check(ped)
-        return self.add(ped, "npc")
+        at, heading = point(args), engine_heading(num(args, "heading", -360, 360, 0))
+        if args.get("model") is None:
+            ped = self.engine.create_ped(own, *at, heading)
+            self.check(ped)
+            return self.add(ped, "npc")
+        # Hash de 64 bits; o id muda a cada execução. O jogo carrega o modelo se preciso.
+        from spawner import IS_MODEL_A_PED
+        mid = self.model(args["model"], IS_MODEL_A_PED)
+        slot = self.spawner.ped(mid, at, (0, 0, math.sin(heading / 2), math.cos(heading / 2)))
+        if slot is None:
+            raise CommandError("game_busy")
+        end = time.monotonic() + SPAWN_TIMEOUT
+        while time.monotonic() < end:
+            ped = self.spawner.poll(slot)
+            if ped:
+                return self.add(ped, "npc")
+            time.sleep(0.05)
+        self.spawner.abandon(slot)
+        raise CommandError("game_timeout")
+
+    def model(self, text, native):
+        """Id do modelo, conferido pelo próprio jogo como ped ou veículo."""
+        if self.spawner is None or self.vehicles is None:
+            raise CommandError("unsupported")
+        h = int(text, 16)
+        mid = self.vehicles.id_of(h)
+        if mid is None:
+            raise CommandError("unknown_model")
+        kind = self.spawner.model_is(native, h, self.world)
+        if kind is None:
+            raise CommandError("game_timeout")
+        if not kind:
+            raise CommandError("wrong_model_type")
+        return mid
+
+    def npc_weapon(self, args):
+        """Dá ao NPC uma coleção de armas do jogo (hash de 32 bits do nome)."""
+        npc = self.entity(args, "npc")
+        self.handler(npc, GIVE_COLLECTION, struct.pack("<qq", integer(args, "collection", 1, 2**32 - 1), LOADOUT), 4)
 
     def npc_go_to(self, args):
         self.check(self.engine.go_straight(self.entity(args, "npc"), *point(args), num(args, "speed", 0.5, 3, 1)))
@@ -214,14 +252,8 @@ class EngineApi:
     def vehicle_create(self, args):
         if self.count("vehicle") >= MAX_VEHICLES:
             raise CommandError("limit")
-        # Hash estável de 64 bits; o id de modelo muda a cada execução do jogo.
-        model = self.vehicles.id_of(int(args["model"], 16))
-        if model is None:
-            raise CommandError("unknown_model")
-        # O id resolvido pode ser de qualquer entidade: a fila de veículos exige modelo de veículo,
-        # e só os que já existem neste jogo são comprovadamente isso.
-        if model not in {self.vehicles.model_id(v) for v in self.vehicles.all()}:
-            raise CommandError("model_not_loaded")
+        from spawner import IS_MODEL_A_VEHICLE
+        model = self.model(args["model"], IS_MODEL_A_VEHICLE)  # o jogo carrega o modelo se preciso
         veh = self.vehicles.create(model, *point(args), engine_heading(num(args, "heading", -360, 360, 0)), VEHICLE_TIMEOUT)
         if not veh:
             raise CommandError("game_timeout")  # recusado, ou atrasado: o carro pode surgir parado no ar
@@ -280,6 +312,8 @@ class EngineApi:
         rva = self.natives.get(int(args["hash"], 16))
         if rva is None:
             raise CommandError("unknown_native")
+        if rva in NATIVE_DENY:
+            raise CommandError("needs_script_thread")
         values = args["args"]
         if not isinstance(values, list) or len(values) > 12:
             raise CommandError("invalid_command")

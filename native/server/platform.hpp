@@ -131,7 +131,7 @@ inline void load_config(const std::filesystem::path& file) {
         if (key.rfind("VITA_", 0) != 0) continue;
         file_values()[key] = line.substr(equals + 1);
         // Gamemode processes read their own settings from the environment; the token is not theirs.
-        if (key != "VITA_JOIN_TOKEN" && !has_env(key)) set_env(key, line.substr(equals + 1));
+        if (key != "VITA_JOIN_TOKEN" && key != "VITA_ADMIN_TOKEN" && !has_env(key)) set_env(key, line.substr(equals + 1));
     }
 }
 
@@ -165,7 +165,18 @@ inline void create_config(const std::filesystem::path& file) {
            "# Lista de servidores (http://host:porta); vazio nao anuncia.\r\n"
            "VITA_DIRECTORY_URL=\r\n"
            "# none, js, csharp ou csharp-host.\r\n"
-           "VITA_GAMEMODE=none\r\n";
+           "VITA_GAMEMODE=none\r\n"
+           "# Dono do nickname: off, optional ou required (aberto: optional).\r\n"
+           "# VITA_ACCOUNTS=optional\r\n"
+           "# Administracao em http://127.0.0.1:7788/v1/admin (scripts/Vita-Admin.ps1); vazio desliga.\r\n"
+           "VITA_ADMIN_TOKEN=" << random_hex(32) << "\r\n"
+           "# Copias do banco: pasta, intervalo em minutos (0 = so quando pedido) e quantas manter.\r\n"
+           "VITA_BACKUP_DIR=\r\n"
+           "VITA_BACKUP_MINUTES=0\r\n"
+           "VITA_BACKUP_KEEP=7\r\n"
+           "# Mundo inicial das salas e salas com token proprio (JSON; veja docs/shared-world.md).\r\n"
+           "VITA_WORLD_FILE=\r\n"
+           "VITA_ROOMS_FILE=\r\n";
     out.close();
     if (!out) throw std::runtime_error("could not write " + text(file));
 }

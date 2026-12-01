@@ -61,8 +61,8 @@ int main(int argc, char** argv) {
           "new memory storage must start empty");
     if (argc == 2) {
       vita::Storage file(argv[1]);
-      check(file.initialize() == std::vector<std::int64_t>({1, 2, 3}),
-            "fresh database must apply three migrations");
+      check(file.initialize() == std::vector<std::int64_t>({1, 2, 3, 4}),
+            "fresh database must apply every migration");
       exercise(file);
       vita::Storage restarted(argv[1]);
       check(restarted.initialize().empty(), "restart must not reapply migrations");
