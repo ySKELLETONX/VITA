@@ -28,7 +28,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ped_vtable import SLOTS, VTABLE, Proc  # noqa: E402
 
-VEHICLE_VTABLE, RVA_VEHICLE_POOL = 0x6510AC0, 0xABBE8C8
+RVA_VEHICLE_POOL = 0xABBE8C8
+OBJECT_VTABLE, RVA_OBJECT_POOL = 0x633E180, 0xABBE2E8
+# carro, moto, helicóptero, avião, vagão, trem/especial: o slot 46 (SetMatrix) é o mesmo em todas
+VEHICLE_VTABLES = frozenset((0x6510AC0, 0x6510F50, 0x65118D0, 0x65121D0, 0x6512660, 0x6512B00))
 
 SET_POSITION, MAKE_REF_RVA, SLOT_SET, SLOT_TICK = 0x52AE150, 0x2A6520, 47, 104
 ORIG, MAKE_REF, ENTRIES, ENTRY_SIZE, N_ENTRIES, CODE, VT = 0, 8, 0x100, 0x100, 8, 0x900, 0xB00
@@ -122,8 +125,10 @@ class Teleporter:
             p = self.p
             self.install()
             vt = p.q(ped)
-            if vt == p.g.base + VEHICLE_VTABLE:
+            if vt - p.g.base in VEHICLE_VTABLES:
                 slot = p.g.ped_slot(ped, RVA_VEHICLE_POOL)
+            elif vt == p.g.base + OBJECT_VTABLE:
+                slot = p.g.ped_slot(ped, RVA_OBJECT_POOL)
             else:
                 slot = p.g.ped_slot(ped) if vt in (p.g.base + VTABLE, self.base + VT + 8) else None
             if slot is None or len(args) > 0x80:

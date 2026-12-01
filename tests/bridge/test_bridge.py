@@ -17,6 +17,7 @@ from websockets.exceptions import ConnectionClosed
 
 TOOLS = Path(__file__).resolve().parents[2] / "tools"
 sys.path.insert(0, str(TOOLS))
+os.environ["VITA_IDENTITY"] = "0"  # nenhum teste cria segredo no perfil do usuário
 fake_reader = types.ModuleType("read_player")
 fake_reader.PED_POS = 0x70
 fake_reader.Game = object

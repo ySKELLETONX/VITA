@@ -8,6 +8,7 @@
 #endif
 #include <windows.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,15 @@ inline std::string quoted(const std::string& a) {
     }
     q.append(slashes * 2, '\\');
     return q + '"';
+}
+
+// Whole number from the environment, or the fallback when absent or out of range.
+inline unsigned long limit_from_env(const wchar_t* name, unsigned long fallback, unsigned long min, unsigned long max) {
+    const wchar_t* text = _wgetenv(name);
+    if (!text || !*text) return fallback;
+    wchar_t* end = nullptr;
+    const unsigned long value = wcstoul(text, &end, 10);
+    return *end || value < min || value > max ? fallback : value;
 }
 
 struct Child {
@@ -73,7 +83,23 @@ struct Child {
         if (job) {
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
             limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            // Resource policy: a script that leaks or spins must not take the server with it.
+            // Memory counts the worker and its descendants; 0 turns a limit off.
+            const auto megabytes = limit_from_env(L"VITA_SCRIPT_MEMORY_MB", 1024, 0, 1048576);
+            if (megabytes) {
+                limit.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
+                limit.JobMemoryLimit = static_cast<SIZE_T>(std::max(64UL, megabytes)) << 20;
+            }
+            limit.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_PRIORITY_CLASS | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+            limit.BasicLimitInformation.PriorityClass = BELOW_NORMAL_PRIORITY_CLASS;
+            limit.BasicLimitInformation.ActiveProcessLimit = 16;
             SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit, sizeof(limit));
+            if (const auto percent = limit_from_env(L"VITA_SCRIPT_CPU_PERCENT", 0, 1, 100)) {
+                JOBOBJECT_CPU_RATE_CONTROL_INFORMATION cpu{};
+                cpu.ControlFlags = JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
+                cpu.CpuRate = percent * 100;
+                SetInformationJobObject(job, JobObjectCpuRateControlInformation, &cpu, sizeof(cpu));
+            }
         }
 
         std::string line;

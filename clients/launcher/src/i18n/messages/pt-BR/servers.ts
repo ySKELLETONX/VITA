@@ -58,5 +58,12 @@ export default {
     invalid_identity: "O servidor não aceitou este nickname.",
     join_denied: "O servidor não permitiu sua entrada.",
     protocol_mismatch: "O servidor usa outra versão do VITA.",
+    name_taken: "Este nickname é de outro jogador neste servidor.",
+    name_in_use: "Há outra sessão aberta com este nickname. Tente de novo em instantes.",
+    banned: "Você foi banido deste servidor.",
+    identity_required: "Este servidor só aceita jogadores com identidade.",
+    too_many_names: "Você já tem três nicknames neste servidor.",
+    replaced: "Você entrou neste servidor em outro lugar.",
+    kicked: "Você foi removido do servidor.",
   },
 } satisfies Translation<typeof en>

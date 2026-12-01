@@ -81,7 +81,7 @@ Players choose a nickname, see VITA servers and enter one with the project that 
 4. Pick the project and choose **Enter server**. When asked, walk a few steps with your character to connect.
 
 - The launcher only enters open servers (`VITA_PUBLIC=1`) that have an arrival point (`VITA_AIRPORT_ENGINE`). New servers are closed by default.
-- An open server accepts anyone in its `VITA_LOBBY` room. There are no accounts or bans, and `ws://` traffic is not encrypted.
+- An open server accepts anyone in its `VITA_LOBBY` room. A nickname stays with the first launcher that uses it, and there are bans and administration ([shared world and operation](docs/shared-world.md), in Portuguese). `ws://` traffic is not encrypted; put `vita-tls.exe` in front for `wss://`.
 - The default server list is local (`http://127.0.0.1:7799`). Change it on the servers page; see [how to host a list](services/directory/README.md).
 - Read the [legal notice](clients/launcher/LEGAL.md) before use: projects are third-party code that runs on your PC.
 

@@ -46,11 +46,24 @@ Andamento em 27/11/2026: `-skipToIIS` foi confirmado como flag de linha de coman
 
 **Próximo critério:** repetir entrada, movimento, passageiro, saída e reconexão em duas máquinas; medir latência e perda; verificar limpeza e estabilidade por sessões longas. Investigar as duas quedas registradas após o ensaio de 29/11 antes de tratar a ponte como estável. Portar a integração comprovada para o `GameAdapter` C++ exige validar thread, ciclo de vida e identidade da build; a ponte atual permanece em Python.
 
-## 3. Sincronização jogável — pendente
+## 3. Sincronização jogável — demonstrada num PC; falta repetir em dois
 
 Endurecer a pose 3D, heading, interpolação e animação já experimentados; acrescentar combate, veículos e modelos variados, ownership e relevância espacial. Medir transporte e avaliar QUIC/datagramas. Critério: dois amigos completarem um cenário repetível a pé e de veículo com perda e latência simuladas.
 
-## 4. Plataforma semelhante ao MTA — pendente
+**30/11/2026:** cenário a pé e de carro completado com dois jogos e rede simulada (80±30 ms, 2% de paradas). Combate: arma na mão (32 armas) e dano entre jogadores. Qualquer modelo de ped e de veículo. Posse e relevância por distância. Transporte medido; decisão de ficar em WebSocket. Números em [shared-world.md](shared-world.md#transporte-medido) e [engenharia reversa](reverse-engineering.md#mundo-compartilhado-30112026). Pendente: duas máquinas e dois amigos de verdade, mira e pulo do clone (o disparo é enviado; reproduzi-lo é opcional, sem prova de que nunca fere), roupa atual do jogador, dano visual e luzes do veículo, motos/aviões/barcos entre dois jogos (em um, com participantes sintéticos: piloto da moto cai, altura do avião oscila).
+
+## 3b. Mundo compartilhado — implementado e ensaiado com dois jogos
+
+Pedido do operador em 30/11/2026. Protocolo v8; contrato em [shared-world.md](shared-world.md).
+
+- **Tráfego NPC:** feito — ligar/desligar, densidade e estacionados por sala, limpeza de área; um cliente simula cada veículo e a posse passa a outro se ele sair. Limite: desligar leva cerca de um minuto num lugar cheio; carros de cenário são repostos pelo jogo e removidos de novo; no modo compartilhado não há estacionados.
+- **NPCs (pedestres):** feito — densidade; criar, remover, mover e dar tarefas pelo servidor; vida, morte e fuga iguais em todos. Limite: roupa padrão do modelo; pedestres de ambiente do jogo não são sincronizados, só os do servidor.
+- **Polícia e nível de procurado:** feito — `game`, `off` e `capped` por sala, seguros contra a restauração do jogo. Limite: policiais já em perseguição não são removidos.
+- **Clima:** feito — tipo e transição, medidos. Vento: velocidade e direção, lidas de volta no jogo (10 e 3 pedidos, 10,0 e 3,0 lidos).
+- **Hora:** feito — relógio, velocidade e congelamento, iguais para quem entra depois.
+- **Objetos no mapa:** feito — criar, mover, remover, ocultar e colisão, conferidos por leitura. Limite: objeto criado é fixo (sem física sincronizada).
+
+## 4. Plataforma semelhante ao MTA — quase completa
 
 Contas, autorização por sala, lista de servidores, recursos/gamemodes com isolamento, persistência de personagens, administração e atualizações por build. Critério: criar um gamemode pequeno usando APIs estáveis sem modificar o servidor.
 
@@ -58,6 +71,10 @@ Contas, autorização por sala, lista de servidores, recursos/gamemodes com isol
 
 **29/11/2026 — sem Docker:** servidor e diretório passaram a `.exe` para Windows, com SQLite no lugar do PostgreSQL e as sessões importadas. O host C# persistente passou a funcionar no Windows. Pendente: assinatura digital dos programas e atualização automática do servidor.
 
-## 5. Operação pública — pendente
+**30/11/2026:** nickname com dono (segredo por PC, sem senha), nomes em uso, banimento por nickname e por IP, salas com token próprio, administração por HTTP local e `Vita-Admin.ps1`, TLS por `vita-tls.exe`. Gamemode pequeno sobre APIs estáveis: `gamemodes/csharp/WorldDemo`, sem mudar o servidor. Persistência de personagem em `gamemodes/csharp/Characters`. Pendente: diretório público hospedado, assinatura digital, isolamento forte dos gamemodes (são código confiável do operador) e a entrada completa pelo launcher com o jogo aberto.
+
+## 5. Operação pública — parcial
 
 TLS, recuperação de falhas, limites por origem, métricas, backups e restauração, testes de carga, política de recursos e atualização segura. SQLite guarda dados duráveis; snapshots transitórios não devem virar gravações por tick. Critério: teste prolongado com a quantidade de jogadores alvo e recuperação comprovada de falha.
+
+**30/11/2026:** feitos e testados TLS, limites por origem, métricas (`/v1/metrics`), backup consistente com o servidor aberto e restauração, carga com clientes falsos (128 jogadores em 4 salas, sem tick lento nem queda). Sessão contínua com dois jogos e tráfego compartilhado: 58 minutos sem queda nem reconexão, encerrada a pedido do operador (jogadores parados). Também: limites de memória, CPU e processos dos scripts (Windows) e atualização com conferência de hash e volta automática. Pendente: certificado e domínio reais e teste com a quantidade alvo de jogadores de verdade.

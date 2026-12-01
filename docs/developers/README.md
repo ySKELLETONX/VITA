@@ -197,6 +197,9 @@ Environment variables override the file. Never publish `vita-server.env`: it hol
 | `VITA_STORAGE` | `sqlite` | `memory` is lost when the server stops |
 | `VITA_COMMAND_TIMEOUT_MS` | `10000` | Deadline of each game command (100 to 60000) |
 | `VITA_POSE_POLICY` | `off` | `report` warns the script; `enforce` also rejects the pose |
+| `VITA_WORLD_FILE` | — | JSON with the rooms' initial world |
+| `VITA_ACCOUNTS` | `off` (`optional` if open) | Nickname ownership: `off`, `optional` or `required` |
+| `VITA_SCRIPT_MEMORY_MB` | `1024` | Script memory on Windows; 0 turns it off |
 
 ## API summary
 
@@ -209,6 +212,8 @@ Environment variables override the file. Never publish `vita-server.env`: it hol
 | `OnCapabilitiesAsync` | The client announced its operations |
 | `OnPoseViolationAsync` | Implausible pose (`VITA_POSE_POLICY`) |
 | `OnUiEventAsync` | Click, text or close on a screen |
+| `OnEntityEventAsync` | Something happened to a room entity |
+| `OnPlayerDamageAsync` | A player hurt another one (room with PvP) |
 
 | Need | Use |
 | --- | --- |
@@ -218,8 +223,30 @@ Environment variables override the file. Never publish `vita-server.env`: it hol
 | Storage | `Server.Storage(scope).GetAsync` / `PutAsync` |
 | Screen | `player.Ui.ShowAsync`, `NotifyAsync` ([UiDemo](../../gamemodes/csharp/UiDemo/UiDemo.cs)) |
 | Game | `TeleportAsync`, `CreateNpcAsync`, `CreateVehicleAsync`, `SetHealthAsync` |
+| Room world | `Server.World(room)`: time, weather, traffic, police, PvP, NPCs, vehicles and objects (v8 clients) |
+| Inspect the room world | `world.GetSettingsAsync()`, `GetTimeAsync()`, `GetEntitiesAsync()` and `world.Entity(id).GetStateAsync()` |
+| Proved nickname | `player.Identified`, `player.StorageKey` ([Characters](../../gamemodes/csharp/Characters/Characters.cs)) |
 
-Before a game command, check `player.Supports("npc.create")` and catch `CommandException`. NPCs and vehicles exist only in that player's game. The bridge writes messages to its log; to show text on screen, use `player.Ui`. Do not block the thread (`Thread.Sleep`, `.Result`): it stalls the whole script. Treat UI text and poses as untrusted input.
+Before a game command, check `player.Supports("npc.create")` and catch `CommandException`. NPCs and vehicles created through `Player` exist only in that player's game; for those everyone sees, use `Server.World`. The bridge writes messages to its log; to show text on screen, use `player.Ui`. Do not block the thread (`Thread.Sleep`, `.Result`): it stalls the whole script. Treat UI text and poses as untrusted input.
+
+## Shared world (protocol v8)
+
+What the script sets applies to every v8 client of the room, including players who join later. v7 clients see none of it, and the server does not verify that a game applied it.
+
+```csharp
+public override async Task OnPlayerJoinedAsync(Player player)
+{
+    var world = Server.World(player.Room);
+    await world.SetTimeAsync(RoomTime.At(18, 30, scale: 60));
+    await world.SetWeatherAsync("fog", TimeSpan.FromSeconds(20));
+    await world.SetPoliceAsync(new Police(PoliceMode.Off));
+    while (player.Pose is null && player.Connected) await Task.Delay(200);
+    if (player.Pose is { } here)
+        await world.CreateVehicleAsync(GameHash.Model("akane"), here with { X = here.X + 6 });
+}
+```
+
+Catch `CommandException` as with other commands. Example run with two games on one PC on 2026-11-30: [WorldDemo](../../gamemodes/csharp/WorldDemo/WorldDemo.cs). Limits, evidence and server operation: [shared world](../shared-world.md) (in Portuguese).
 
 ## JavaScript alternative
 
@@ -267,10 +294,12 @@ Each callback is a new process with a 2 s deadline, so variables do not persist.
 | `gamemode_unavailable` | The script failed, is still starting or took over 2 s. Read the server window and try again after `script host started` |
 | `join_denied` | The script refused the join, or `OnPreJoinAsync` threw an exception |
 | `not_delivered` | The client uses protocol v4 or v5, which has no messages |
+| `name_taken` / `banned` | The nickname has another owner, or there is a ban (`Vita-Admin.ps1 release` / `unban`) |
+| `wrong_model_type` | The model is not a ped or vehicle, as the command requires |
 | `unsupported` | The client did not announce the operation, or the bridge does not allow that value |
 | `timeout` | Unknown result: the command may have run. A distant teleport takes about 25 s |
 | `dotnet was not found on PATH` | Install .NET 8 or set `VITA_DOTNET` to the full path of `dotnet.exe` |
 | `VITA_JOIN_TOKEN must contain at least 24 characters` | Set a longer token |
 | The script does not change | Stop the server, publish and start it again |
 
-This example was run on 2026-11-29 on Windows with a real server and fake clients. That does not demonstrate behavior inside the game.
+HelloVita was run on 2026-11-29 on Windows with a real server and fake clients. That does not demonstrate behavior inside the game.

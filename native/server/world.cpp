@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "storage.hpp"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -6,13 +7,15 @@
 #include <cstdio>
 
 namespace vita {
-Json Player::state(uint32_t peer_version) const {
+Json Player::state(uint32_t peer_version,bool far) const {
   Json j={{"id",id},{"name",name},{"ack_seq",ack_seq},{"spawn_epoch",spawn_epoch},
     {"respawn_seq",respawn_seq},{"simulation",{{"position",{{"x",x},{"y",y}}}}}};
   // v5 only: engine pose or null until the player's bridge reports one.
-  if(peer_version>=5) j["engine"]=pose ? Json{{"pose_seq",pose_seq},{"pose",pose_json(*pose)}} : Json(nullptr);
+  if(peer_version>=5) j["engine"]=pose&&!far ? Json{{"pose_seq",pose_seq},{"pose",pose_json(*pose)}} : Json(nullptr);
+  if(peer_version>=8&&pose&&!far&&!pose->weapon.empty()) j["engine"]["weapon"]=pose->weapon;
+  if(peer_version>=8&&pose&&!far&&pose->fire) j["engine"]["fire"]={{"x",(*pose->fire)[0]},{"y",(*pose->fire)[1]},{"z",(*pose->fire)[2]}};
   // v7 only, and only while the player reports being in a vehicle.
-  if(peer_version>=7&&pose&&pose->vehicle) {
+  if(peer_version>=7&&pose&&!far&&pose->vehicle) {
     const auto& v=*pose->vehicle;
     j["engine"]["vehicle"]={{"model",v.model},{"seat",v.seat},{"driver",v.driver?Json(*v.driver):Json(nullptr)},
       {"position",{{"x",v.x},{"y",v.y},{"z",v.z}}},{"forward",{{"x",v.fx},{"y",v.fy},{"z",v.fz}}},
@@ -24,7 +27,8 @@ Json Player::state(uint32_t peer_version) const {
 bool valid_pose(const EnginePose& p) {
   return std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&std::isfinite(p.heading)&&
     std::abs(p.x)<=max_engine_xy&&std::abs(p.y)<=max_engine_xy&&std::abs(p.z)<=max_engine_z&&
-    std::abs(p.heading)<=360&&(!p.vehicle||valid_vehicle(p));
+    std::abs(p.heading)<=360&&(!p.vehicle||valid_vehicle(p))&&
+    (!p.fire||std::hypot((*p.fire)[0]-p.x,(*p.fire)[1]-p.y,(*p.fire)[2]-p.z)<=max_fire_distance);
 }
 bool valid_vehicle(const EnginePose& p) {
   const auto& v=*p.vehicle;
@@ -88,7 +92,7 @@ std::optional<std::string> World::reserve(const std::string& room,const std::str
   if(players_.size()>=max_players){error="server_full";return std::nullopt;}
   size_t count=0;for(auto& [_,p]:players_) if(p.room==room)++count;
   if(count>=room_capacity){error="room_full";return std::nullopt;}
-  Player p; p.id=uuid_v4();p.room=room;p.name=name;
+  Player p; p.id=uuid_v4();p.room=room;p.name=name;p.name_key=name_key(name);
   auto id=p.id;players_.emplace(id,std::move(p));return id;
 }
 std::string World::reserve(const std::string& room,const std::string& name,std::string& id,int) {
@@ -156,7 +160,7 @@ bool World::push(const std::string& room,const std::string& id,uint32_t min_vers
   p.events.push_back(std::move(message));return true;
 }
 bool World::kick(const std::string& id) {
-  auto it=players_.find(id);if(it==players_.end()||!it->second.active)return false;
+  auto it=players_.find(id);if(it==players_.end()||!it->second.active||it->second.kicked)return false;
   it->second.kicked=true;return true;
 }
 void World::grant_move(const std::string& id,const EnginePose& target) {
@@ -177,6 +181,12 @@ bool World::gamemode_message(const std::string& room,const std::string& id,const
 std::optional<Player> World::remove(const std::string& id,const std::string& reason) {
   auto it=players_.find(id);if(it==players_.end())return std::nullopt;
   Player p=std::move(it->second);players_.erase(it);
+  if(auto room=shared_.find(p.room);room!=shared_.end()) {
+    room->second.forget(id);
+    drain_entity_events(room->second);
+    if(!pinned_.count(p.room)&&std::none_of(players_.begin(),players_.end(),[&](const auto& o){return o.second.room==p.room;}))
+      shared_.erase(room);
+  }
   if(p.active){broadcast(p.room,id,{{"type","player_left"},{"tick",tick_},{"id",id},{"reason",reason}});
     emit({WorldEvent::Kind::left,p.room,id,p.name,reason,tick_});}
   return p;
@@ -188,14 +198,124 @@ void World::step() {
     p.x=std::clamp(p.x+p.dx*0.4f,-10000.0f,10000.0f);
     p.y=std::clamp(p.y+p.dy*0.4f,-10000.0f,10000.0f);p.ack_seq=p.received_seq;
   }
+  if(tick_%5==0) {  // owners and ambient hosts, 4 times per second
+    std::map<std::string,std::vector<SharedPlayer>> rooms;
+    for(auto& [id,p]:players_) if(p.active&&p.pose&&p.version>=8)
+      rooms[p.room].push_back({id,p.pose->x,p.pose->y,p.pose->z,p.can_own});
+    for(auto& [name,room]:shared_) room.assign(rooms[name]);
+  }
+  for(auto& [_,room]:shared_) drain_entity_events(room);
 }
 std::vector<Json> World::outbound(const std::string& id,std::string& error) {
   auto it=players_.find(id);if(it==players_.end()||!it->second.active){error="unknown_player";return {};}
   auto& p=it->second;if(p.kicked){error="kicked";return {};}
   if(p.backlog_exceeded){error="event_backlog";return {};}
-  std::vector<Json> out;while(!p.events.empty()){out.push_back(std::move(p.events.front()));p.events.pop_front();}
-  std::vector<Json> roster;for(auto& [_,other]:players_)if(other.active&&other.room==p.room)roster.push_back(other.state(p.version));
+  std::vector<Json> out;
+  if(p.version>=8) {
+    auto& room=shared(p.room);
+    // Clients require ticks that never go back, and the queued events below are older.
+    const uint64_t tick=p.events.empty()?tick_:p.events.front().value("tick",tick_);
+    if(p.world_seen!=room.revision()) {
+      p.world_seen=room.revision();
+      out.push_back({{"type","world"},{"tick",tick},{"revision",room.revision()},{"settings",room.settings(Clock::now())},
+        {"ambient_host",room.ambient_host(id)}});
+    }
+    if(p.pose) for(auto& m:room.stream({id,p.pose->x,p.pose->y,p.pose->z,p.can_own},tick,tick_%2==0)) out.push_back(std::move(m));
+  }
+  // After the world: a script's message about a change finds it already applied.
+  while(!p.events.empty()){out.push_back(std::move(p.events.front()));p.events.pop_front();}
+  const bool limited=p.version>=8&&stream_radius_>0&&p.pose;
+  std::vector<Json> roster;
+  for(auto& [other_id,other]:players_) if(other.active&&other.room==p.room) {
+    const bool far=limited&&other_id!=id&&other.pose&&std::hypot(other.pose->x-p.pose->x,other.pose->y-p.pose->y)>stream_radius_;
+    roster.push_back(other.state(p.version,far));
+  }
   out.push_back({{"type","snapshot"},{"tick",tick_},{"players",roster}});return out;
+}
+SharedRoom& World::shared(const std::string& name) {
+  auto it=shared_.find(name);
+  if(it==shared_.end()) {
+    it=shared_.emplace(name,SharedRoom(name)).first;
+    auto d=room_defaults_.find(name);
+    if(d==room_defaults_.end())d=room_defaults_.find("");
+    if(d!=room_defaults_.end())it->second.set(d->second,Clock::now());
+  }
+  return it->second;
+}
+bool World::pin_shared(const std::string& room) {
+  if(!valid_room(room)||(!pinned_.count(room)&&pinned_.size()>=256))return false;
+  pinned_.insert(room);return true;
+}
+std::string World::set_room_defaults(const std::string& room,const Json& settings) {
+  if(!room.empty()&&!valid_room(room))return "invalid_room";
+  SharedRoom probe(room);
+  auto error=probe.set(settings,Clock::now());
+  if(error.empty())room_defaults_[room]=settings;
+  return error;
+}
+void World::drain_entity_events(SharedRoom& room) {
+  for(auto& e:room.take_events()) if(sink_) try {sink_->on_entity_event(e);} catch(...) {}
+}
+void World::set_identified(const std::string& id) {
+  auto it=players_.find(id);if(it!=players_.end())it->second.identified=true;
+}
+void World::set_can_own(const std::string& id,bool value) {
+  auto it=players_.find(id);if(it!=players_.end())it->second.can_own=value;
+}
+std::string World::entity_state(const std::string& id,const Json& states) {
+  auto it=players_.find(id);if(it==players_.end()||!it->second.active)return "unknown_player";
+  if(it->second.version<8||!states.is_array()||states.size()>32)return "invalid_message";
+  auto& room=shared(it->second.room);
+  for(const auto& s:states) if(auto error=room.owner_state(id,s);!error.empty())return error;
+  it->second.last_input=Clock::now();
+  return {};
+}
+std::string World::entity_damage(const std::string& id,std::uint64_t entity,int amount) {
+  auto it=players_.find(id);if(it==players_.end()||!it->second.active)return "unknown_player";
+  auto& p=it->second;
+  if(p.version<8)return "invalid_message";
+  if(!p.pose)return {};
+  const SharedPlayer from{id,p.pose->x,p.pose->y,p.pose->z,p.can_own};
+  // The entity may have just been removed or streamed out: not the client's fault.
+  return shared(p.room).damage(entity,amount,id,&from)=="invalid_damage"?"invalid_message":"";
+}
+std::string World::ambient(const std::string& id,const Json& message) {
+  auto it=players_.find(id);if(it==players_.end()||!it->second.active)return "unknown_player";
+  auto& p=it->second;
+  if(p.version<8)return "invalid_message";
+  Json ack;
+  auto error=shared(p.room).offer(id,message,ack);
+  if(!error.empty())return error;
+  ack["tick"]=tick_;
+  push(p.room,id,8,std::move(ack));
+  return {};
+}
+std::string World::player_damage(const std::string& id,const std::string& target,int amount) {
+  auto it=players_.find(id);if(it==players_.end()||!it->second.active)return "unknown_player";
+  auto& p=it->second;
+  if(p.version<8)return "invalid_message";
+  auto to=players_.find(target);
+  if(target==id||to==players_.end()||!to->second.active||to->second.room!=p.room||!shared(p.room).allows_pvp())return {};
+  const auto now=Clock::now();
+  if(now-p.damage_window>=std::chrono::seconds(1)){p.damage_window=now;p.damage_sent=0;}
+  amount=std::min(amount,max_damage_per_second-p.damage_sent);
+  if(amount<=0||!p.pose||!to->second.pose)return {};
+  const auto& a=*p.pose;const auto& b=*to->second.pose;
+  if(std::hypot(a.x-b.x,a.y-b.y,a.z-b.z)>damage_radius)return {};
+  p.damage_sent+=amount;
+  if(push(p.room,target,8,{{"type","player_damage"},{"tick",tick_},{"from",id},{"amount",amount}})&&sink_)
+    try {sink_->on_player_damage(p.room,id,target,amount);} catch(...) {}
+  return {};
+}
+std::size_t World::broadcast_v8(const std::string& room,const Json& message) {
+  std::size_t n=0;
+  for(auto& [id,p]:players_)if(p.active&&p.room==room&&p.version>=8)n+=push(room,id,8,message);
+  return n;
+}
+std::vector<std::string> World::find_names(const std::string& key) const {
+  std::vector<std::string> out;
+  for(auto& [id,p]:players_)if(p.name_key==key)out.push_back(id);
+  return out;
 }
 size_t World::rooms() const {std::set<std::string> r;for(auto& [_,p]:players_)r.insert(p.room);return r.size();}
 size_t World::visible_in_room(const std::string& room) const {size_t n=0;for(auto& [_,p]:players_)if(p.active&&p.room==room)++n;return n;}

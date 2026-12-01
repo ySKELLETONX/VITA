@@ -18,6 +18,7 @@ constexpr int protocol_version = 4;      // default join version
 constexpr int engine_protocol_version = 5;  // adds engine pose relay
 constexpr int message_protocol_version = 6; // adds targeted gamemode text
 constexpr int command_protocol_version = 7; // adds game commands
+constexpr int world_protocol_version = 8;   // adds the shared world
 
 struct BuildIdentity {
   std::string executable_sha256;
@@ -76,10 +77,20 @@ struct GameCommand {
   Json args;
 };
 
+// v8: shared world of the room. `entities` carries full records (upsert), the
+// position stream of entities other clients simulate (state) and ids to remove.
+// A client simulates only the entities whose owner is its own id, and reports
+// them in entity_state with the record's owner_epoch.
+struct WorldUpdate {
+  enum class Kind { settings, entities, area_clear, ambient_ack, player_damage } kind;
+  Json body;
+};
+
 struct RosterResult {
   std::vector<EntityChange> changes;
   std::vector<std::string> messages;  // v6 gamemode text, in receive order
   std::vector<GameCommand> commands;  // v7, in receive order
+  std::vector<WorldUpdate> world;     // v8, in receive order
   RosterError error = RosterError::none;
   std::string detail;  // server error code, offending id or malformed field
   bool ok() const { return error == RosterError::none; }

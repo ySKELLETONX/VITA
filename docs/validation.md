@@ -279,3 +279,38 @@ Defeitos achados e corrigidos na migração: worker Node não encerrava com a en
 Dump final em `D:\SKELLETONX\vita-backup-20261129-launcher\vita-final.dump`.
 
 Não verificado: outro PC sem as ferramentas de desenvolvimento, Linux, o jogo com este servidor e a execução do CI.
+
+## Protocolo v8, operação e ensaio com dois jogos — 30/11/2026
+
+| Verificação | Resultado |
+| --- | --- |
+| `scripts/Test-Vita.ps1` | CTest 6/6, smoke dos gamemodes, 83/83 testes Node e smoke de quatro clientes |
+| `tests/bridge` | 118 executados; o código nativo de criação e por quadro roda no próprio teste, com funções falsas |
+| Launcher | `i18n:check` (730 mensagens, 7 idiomas), `tsc -b` e 39 testes de interface |
+| Migration 4 | Aplicada numa cópia do banco real (74 sessões preservadas) |
+| Backup e restauração | Cópia feita com jogadores dentro; restaurada com contas e banimentos |
+| TLS | Ingresso completo por `wss`, certificado conferido, troca sem reinício, administração não exposta |
+| Carga | 128 jogadores falsos em 4 salas: nenhum tick acima de 50 ms, nenhuma queda |
+| Atualizador | Aceita o certo; recusa hash errado, caminho malicioso e volta atrás com servidor que não sobe |
+| Ponte empacotada | PyInstaller com os módulos novos abre; não ensaiada com o jogo |
+| Jogo | [Engenharia reversa](reverse-engineering.md#mundo-compartilhado-30112026) |
+
+**Sessão longa:** dois jogos no mesmo PC, tráfego compartilhado, 58,4 min após `ready`, nenhuma queda, erro ou reconexão; 181 cópias criadas no cliente que não era anfitrião. Encerrada a pedido do operador antes de 1 h. Os personagens ficaram parados, e a ponte era a cópia anterior às últimas correções.
+
+Defeitos achados e corrigidos: `PAUSE_CLOCK` derrubou o jogo; a fila só aceitava carros; a varredura gastava o orçamento nos mesmos carros; `IS_MODEL_A_VEHICLE` sem resposta era tratado como modelo inválido; a ponte saía como `timeout`; mensagens de script chegavam antes do estado a que se referiam; espera de 10 s no fechamento do websocket tornava um teste instável.
+
+Não verificado: duas máquinas, rede real, Linux, CI desta árvore, launcher completo com o jogo, motos/aviões/barcos, efeito visual do vento e jogadores de verdade em quantidade.
+
+## Revisão do v8 e launcher — 01/12/2026
+
+| Verificação | Resultado |
+| --- | --- |
+| `scripts/Test-Vita.ps1` | CTest 6/6, 85/85 testes Node e smoke de quatro clientes |
+| `tests/bridge` | 120/120 |
+| `pnpm ci:check` do launcher | Aprovado (tipos, traduções, interface, rustfmt, clippy e testes Rust) |
+| `scripts/Build-VitaLauncher.ps1` | `VITALauncher.exe` e instalador sem assinatura; a ponte embutida é a v8 (a anterior era a de 29/11, v7). A ponte abre com `--help`; não ensaiada com o jogo |
+| `docs/developers` | Âncoras, links locais e marcação conferidos; três páginas geradas no Edge sem janela |
+
+Defeitos achados na revisão e corrigidos, com teste: outro nickname já registrado do mesmo segredo entrava apesar do banimento; com contas desligadas, banir por id gravava um banimento nunca consultado; dois ingressos simultâneos com o mesmo nickname passavam durante a admissão do script; morte por `SetHealthAsync(0)` mantinha a tarefa da entidade. Corrigido sem teste próprio: a sessão antiga do dono caía antes de o script aceitar a nova.
+
+Não verificado: o jogo, duas máquinas e o CI desta árvore.

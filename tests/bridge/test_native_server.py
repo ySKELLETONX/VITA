@@ -18,6 +18,7 @@ from unittest.mock import patch
 from test_bridge import Game, Writer, bridge, until
 
 TOKEN = "synthetic-token-for-native-bridge-tests"
+os.environ["VITA_IDENTITY"] = "0"  # nenhum teste cria segredo no perfil do usuario
 SERVER = Path(os.environ.get("VITA_SERVER") or Path(__file__).resolve().parents[2] / "out-local/stage/vita-server.exe")
 
 

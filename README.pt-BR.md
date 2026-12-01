@@ -81,7 +81,7 @@ O jogador escolhe um nickname, vê os servidores VITA e entra em um deles com o 
 4. Escolha o projeto e entre no servidor. Quando o launcher pedir, ande alguns passos com o personagem para conectar.
 
 - O launcher só entra em servidores abertos (`VITA_PUBLIC=1`) que tenham ponto de chegada (`VITA_AIRPORT_ENGINE`). Servidores novos são fechados por padrão.
-- Um servidor aberto aceita qualquer pessoa na sala `VITA_LOBBY`. Não há contas nem banimento, e o tráfego `ws://` não é cifrado.
+- Um servidor aberto aceita qualquer pessoa na sala `VITA_LOBBY`. O nickname fica com o primeiro launcher que o usar, e há banimento e administração ([mundo compartilhado e operação](docs/shared-world.md)). O tráfego `ws://` não é cifrado; use `vita-tls.exe` na frente para `wss://`.
 - A lista padrão é local (`http://127.0.0.1:7799`). Troque-a na página de servidores; veja [como hospedar uma lista](services/directory/README.md).
 - Leia o [aviso legal](clients/launcher/LEGAL.md) antes de usar: os projetos são código de terceiros executado no seu PC.
 

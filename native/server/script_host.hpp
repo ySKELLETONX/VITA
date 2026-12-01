@@ -7,6 +7,7 @@
 
 #include <boost/asio.hpp>
 
+#include <algorithm>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -61,13 +62,24 @@ class ScriptHost final : public EventSink, public std::enable_shared_from_this<S
                        : e.kind == WorldEvent::Kind::left ? "player_left" : "respawn";
     Json frame = {{"t", kind}, {"room", e.room}, {"player", e.player_id}, {"name", e.name}, {"reason", e.reason},
                   {"tick", e.tick}, {"respawn_seq", e.respawn_seq}, {"spawn_epoch", e.spawn_epoch}};
-    if (e.kind == WorldEvent::Kind::joined) frame["ops"] = ops(e.player_id);
+    if (e.kind == WorldEvent::Kind::joined) {
+      frame["ops"] = ops(e.player_id);
+      auto it = world_.players().find(e.player_id);
+      frame["identified"] = it != world_.players().end() && it->second.identified;
+    }
     send(frame);
   }
   void on_pose_violation(const std::string& room, const std::string& id, double distance, double allowed,
                          bool rejected) override {
     send({{"t", "pose_violation"}, {"room", room}, {"player", id}, {"distance", distance}, {"allowed", allowed},
           {"rejected", rejected}});
+  }
+  void on_entity_event(const EntityEvent& e) override {
+    send({{"t", "entity_event"}, {"room", e.room}, {"entity", e.entity}, {"event", e.event}, {"player", e.player},
+          {"task_id", e.task_id}, {"amount", e.amount}});
+  }
+  void on_player_damage(const std::string& room, const std::string& from, const std::string& to, int amount) override {
+    send({{"t", "player_damage"}, {"room", room}, {"from", from}, {"player", to}, {"amount", amount}});
   }
   void set_capabilities(const std::string& id, std::set<std::string> ops) {
     capabilities_[id] = std::move(ops);
@@ -135,7 +147,7 @@ class ScriptHost final : public EventSink, public std::enable_shared_from_this<S
     up_ = true;
     Json players = Json::array();
     for (const auto& [id, p] : world_.players())
-      if (p.active) players.push_back({{"id", id}, {"name", p.name}, {"room", p.room}, {"ops", ops(id)}, {"pose", pose(p)}});
+      if (p.active) players.push_back({{"id", id}, {"name", p.name}, {"room", p.room}, {"ops", ops(id)}, {"pose", pose(p)}, {"identified", p.identified}});
     send({{"t", "hello"}, {"host_version", 1}, {"players", players}, {"storage", storage_.kind()}});
     std::cerr << "script host started\n";
   }
@@ -212,6 +224,8 @@ class ScriptHost final : public EventSink, public std::enable_shared_from_this<S
       command(id, f);
     } else if (*t == "storage_get" || *t == "storage_put") {
       storage(id, f, *t == "storage_put");
+    } else if (*t == "world") {
+      world_op(id, f);
     } else if (*t == "log") {
       if (auto text = str(f, "text")) std::cerr << "gamemode: " + *text + "\n";
     } else {
@@ -245,6 +259,53 @@ class ScriptHost final : public EventSink, public std::enable_shared_from_this<S
     // The pose stream may already show the jump before the result arrives.
     if (move) world_.grant_move(*player, *move);
     commands_[command_id] = {id, generation_, *player, Clock::now() + command_timeout_};
+  }
+  // Shared world of a room (protocol v8).
+  void world_op(std::uint64_t id, const Json& f) {
+    const auto room = str(f, "room"), op = str(f, "op");
+    if (!room || !op || !f.contains("args") || !f["args"].is_object()) return reply(id, false, "invalid_world");
+    if (!world_.pin_shared(*room)) return reply(id, false, "invalid_room");
+    auto& shared = world_.shared(*room);
+    const Json& a = f["args"];
+    std::uint64_t entity = 0;
+    if (auto it = a.find("id"); it != a.end() && it->is_number_unsigned()) entity = it->get<std::uint64_t>();
+    std::string error;
+    Json value = nullptr;
+    if (*op == "get") {
+      value = shared.settings(Clock::now());
+    } else if (*op == "set") {
+      error = shared.set(a, Clock::now());
+    } else if (*op == "entity.create") {
+      error = shared.create(a, entity);
+      if (error.empty()) value = {{"id", entity}};
+    } else if (*op == "entity.update") {
+      error = a.contains("patch") ? shared.update(entity, a["patch"]) : "invalid_entity";
+    } else if (*op == "entity.delete") {
+      error = shared.remove(entity);
+    } else if (*op == "entity.damage") {
+      const bool amount = a.contains("amount") && a["amount"].is_number_integer() && a["amount"] >= 1 && a["amount"] <= 10000;
+      error = amount ? shared.damage(entity, a["amount"].get<int>(), "", nullptr) : "invalid_damage";
+    } else if (*op == "entity.get") {
+      auto it = shared.entities().find(entity);
+      if (it == shared.entities().end()) error = "unknown_entity";
+      else value = it->second.full();
+    } else if (*op == "entity.list") {
+      value = Json::array();
+      for (const auto& [key, _] : shared.entities()) value.push_back(key);
+    } else if (*op == "clear_area") {
+      const auto kinds = a.find("kinds");
+      bool ok = kinds != a.end() && kinds->is_array() && !kinds->empty() && kinds->size() <= 2 &&
+          std::all_of(kinds->begin(), kinds->end(), [](const Json& k) { return k == "vehicles" || k == "pedestrians"; });
+      for (const char* k : {"x", "y", "z", "radius"}) ok = ok && a.contains(k) && a[k].is_number();
+      ok = ok && a["radius"] >= 1 && a["radius"] <= 1000 &&
+          valid_pose({a["x"].get<double>(), a["y"].get<double>(), a["z"].get<double>(), 0, {}, {}, {}});
+      if (!ok) error = "invalid_area";
+      else value = world_.broadcast_v8(*room, {{"type", "area_clear"}, {"tick", world_.tick()},
+          {"position", {{"x", a["x"]}, {"y", a["y"]}, {"z", a["z"]}}}, {"radius", a["radius"]}, {"kinds", *kinds}});
+    } else {
+      error = "unknown_op";
+    }
+    reply(id, error.empty(), error, value);
   }
   void storage(std::uint64_t id, const Json& f, bool put) {
     const auto scope = str(f, "scope"), key = str(f, "key");

@@ -18,18 +18,18 @@ Executor: `tools/vita_engine_api.py`, build `e95020b2…`. O cliente anuncia o q
 | C# | Operação | Evidência |
 | --- | --- | --- |
 | `TeleportAsync` | `player.teleport` | caminho executado no jogo |
-| `CreateNpcAsync`, `Npc.GoToAsync/StandStillAsync/SetHeadingAsync`, `DeleteAsync` | `npc.*`, `entity.delete` | caminho executado no jogo; só o modelo do próprio jogador, limite de 32 |
+| `CreateNpcAsync`, `Npc.GoToAsync/StandStillAsync/SetHeadingAsync`, `DeleteAsync` | `npc.*`, `entity.delete` | caminho executado no jogo; qualquer modelo de ped (fila do jogo executada em 30/11/2026), limite de 32 |
 | `GetMissionsAsync` | `mission.state` | leitura de memória já usada; devolve hashes, sem nomes; não altera missões |
 | `GetStateAsync`, `SetHealthAsync`, `GetHealthAsync`, `DamageAsync` | `player.state`, `*.set_health`, `*.damage` | executado no jogo por C# em ped (NPC e jogador), com valores não letais ([evidência](evidence/csharp-game-api-static-20261129.md)); vida 0, dano letal e vida de veículo exigem `--allow-unverified` |
 | `CallNativeAsync(hash, …)` | `native.call` | tabela de 6.831 hashes da build; **chamada genérica nunca executada no jogo**; exige `--allow-natives`; assinatura errada pode derrubar o jogo |
-| `CreateVehicleAsync`, `DeleteAsync` | `vehicle.create`, `entity.delete` | `tools/vehicles.py`: criação executada no jogo (12/12 pela outra frente; 1/1 por C#). Só modelos já presentes perto do jogador; apagar exige veículo vazio; um pedido atrasado deixa o carro parado no ar, 40 unidades acima |
+| `CreateVehicleAsync`, `DeleteAsync` | `vehicle.create`, `entity.delete` | `tools/vehicles.py`: criação executada no jogo (12/12 pela outra frente; 1/1 por C#; modelo não carregado em 30/11/2026); apagar exige veículo vazio; um pedido atrasado deixa o carro parado no ar, 40 unidades acima |
 | `Vehicle.SeatOwnerAsync` | `vehicle.seat` | assentos 0 a 2 executados no jogo, num único modelo (informado pela outra frente; o 2 só com clone); os demais exigem `--allow-unverified` |
 | `player.Ui.*` | `ui.*` | janela sobre o jogo (`tools/vita_overlay.py`), sem memória do jogo; testada sem o GTA VI. Guia em [developers](developers/index.html#ui) |
-| armas | — | **não identificado**; não há método |
+| `Npc.GiveWeaponsAsync` | `npc.weapon` | coleção de armas em NPC executada no jogo em 30/11/2026, fora do C#; no jogador local não tem efeito |
 
 `tools/vita_bridge.py --engine-teleport` em v7 anuncia e executa as operações; mensagens só aparecem no log da ponte. Ensaio ao vivo de 29/11/2026, um cliente: [evidência](evidence/csharp-game-api-static-20261129.md#ensaio-ao-vivo-29112026). Um teleporte distante leva ~25 s: aumente `VITA_COMMAND_TIMEOUT_MS`.
 
-NPCs e veículos existem só no jogo do jogador dono do identificador; não são replicados. `timeout` significa resultado desconhecido: o comando pode ter rodado.
+NPCs e veículos destas operações existem só no jogo do jogador dono do identificador. Para os que todos veem, use o [mundo compartilhado](shared-world.md) (`Server.World(sala)`). `timeout` significa resultado desconhecido: o comando pode ter rodado.
 
 ## Escrever um script
 

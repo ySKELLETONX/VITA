@@ -7,6 +7,7 @@ public sealed class HostFixture : GameScript
 {
     private int _joins;
     private bool _started;
+    private ServerEntity? _npc;
 
     public override async Task OnStartAsync()
     {
@@ -62,6 +63,32 @@ public sealed class HostFixture : GameScript
                 }
                 catch (CommandException e) { await p.SendMessageAsync($"error={e.Code} open={p.Ui.IsOpen("menu")}"); }
                 break;
+            case "World":
+                var world = Server.World(p.Room);
+                try
+                {
+                    await world.SetTimeAsync(RoomTime.At(18, 30, frozen: true));
+                    await world.SetWeatherAsync("sunny", TimeSpan.FromSeconds(5));
+                    await world.SetPoliceAsync(new Police(PoliceMode.Capped, 2));
+                    await world.SetTrafficAsync(new Traffic(false));
+                    await world.SetHiddenObjectsAsync(new HiddenObject(GameHash.Model("airbus"), new(1, 2, 3)));
+                    var now = await world.GetTimeAsync();
+                    _npc = await world.CreateNpcAsync(new(1, 2, 3, 90), health: 100, flees: true);
+                    var box = await world.CreateObjectAsync(GameHash.Model("216cstreamer"), new(4, 5, 6, 0));
+                    await box.SetCollisionAsync(false);
+                    await _npc.GoToAsync(new(9, 9, 9));
+                    var cleared = await world.ClearAreaAsync(new(0, 0, 0), 50, pedestrians: false);
+                    var npc1 = await _npc.GetStateAsync();
+                    await p.SendMessageAsync($"{now!.Value.Hour}:{now.Value.Minute} {npc1.Kind} {npc1.Health} {npc1.Pose.Heading:F0} {cleared} {(await world.GetEntitiesAsync()).Length}");
+                    await box.DeleteAsync();
+                    await world.CreateVehicleAsync(0, new(1e9, 0, 0, 0));
+                }
+                catch (CommandException e) { await p.SendMessageAsync($"error={e.Code}"); }
+                break;
+            case "Hog":
+                try { var hog = new List<byte[]>(); for (;;) { var block = new byte[8 << 20]; Array.Fill(block, (byte)1); hog.Add(block); } }
+                catch (OutOfMemoryException) { Environment.Exit(4); }
+                break;
             case "Kick": await p.KickAsync(); break;
             case "Crash": Environment.Exit(3); break;
             case "Commander" or "Silent" or "Legacy":
@@ -78,6 +105,11 @@ public sealed class HostFixture : GameScript
                 catch (CommandException e) { await p.SendMessageAsync($"error={e.Code}"); }
                 break;
         }
+    }
+    public override async Task OnEntityEventAsync(EntityEvent e)
+    {
+        if (e.Entity.Id != _npc?.Id || e.Kind is "created" or "owner_changed") return;
+        foreach (var p in Server.InRoom(e.Entity.World.Name)) await p.SendMessageAsync($"{e.Kind} {e.Amount} by={Server.Find(e.PlayerId ?? "")?.Name}");
     }
     public override Task OnPoseViolationAsync(Player p, PoseViolation v) =>
         p.SendMessageAsync($"violation rejected={v.Rejected}");

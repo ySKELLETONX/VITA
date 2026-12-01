@@ -15,9 +15,9 @@ async function host(env = {}) {
   return server;
 }
 // The host accepts events before .NET finishes starting, so the first admission may time out.
-async function enter(server, name, { version = 7, ops, room = 'test' } = {}) {
+async function enter(server, name, { version = 7, ops, room = 'test', identity } = {}) {
   for (let attempt = 0; ; attempt++) {
-    const peer = await join(server, room, name, { version });
+    const peer = await join(server, room, name, { version, identity });
     const first = await peer.receive(8000);
     if (first.type === 'error' && first.code === 'gamemode_unavailable' && attempt < 5) { await sleep(300); continue; }
     assert.equal(first.type, 'welcome', JSON.stringify(first));
@@ -32,7 +32,7 @@ async function next(peer, type, ms = 8000) {
   for (;;) {
     const m = await peer.receive(Math.max(1, deadline - Date.now()));
     if (m.type === type) return m;
-    assert.ok(['snapshot', 'player_joined', 'player_left'].includes(m.type), JSON.stringify(m));
+    assert.ok(['snapshot', 'player_joined', 'player_left', 'world', 'entities'].includes(m.type), JSON.stringify(m));
   }
 }
 const text = async peer => (await next(peer, 'gamemode_message')).text;
@@ -215,5 +215,106 @@ test('enforce requires the configured spawn and allows server-ordered respawn', 
     await p.send({ type: 'respawn', seq: 1, destination: 'airport' });
     await p.send(pose(3, 990));
     assert.equal(await seen(p, p.id), 990);
+  } finally { await server.stop(); }
+});
+
+test('scripts control the shared world and hear what happens to its entities', options, async () => {
+  const server = await host();
+  try {
+    const p = await enter(server, 'World', { version: 8, ops: ['entity.sync'] });
+    await p.send({ type: 'pose', seq: 1, position: { x: 0, y: 0, z: 0 }, heading: 0 });
+    const seen = { npc: null, box: null, texts: [], world: null, cleared: null };
+    const until = async (done, ms = 8000) => {
+      const deadline = Date.now() + ms;
+      while (!done()) {
+        const m = await p.receive(Math.max(1, deadline - Date.now()));
+        if (m.type === 'world') seen.world = m.settings;
+        if (m.type === 'area_clear') seen.cleared = m;
+        if (m.type === 'gamemode_message') seen.texts.push(m.text);
+        if (m.type === 'entities') {
+          for (const e of m.upsert) seen[e.kind === 'npc' ? 'npc' : 'box'] = e;
+          for (const id of m.remove) if (seen.box?.id === id) seen.box = null;
+        }
+        assert.notEqual(m.type, 'error', JSON.stringify(m));
+      }
+    };
+    await until(() => seen.texts.length >= 2);
+    assert.deepEqual(seen.texts.splice(0), ['18:30 npc 100 90 1 2', 'error=invalid_position']);
+    assert.deepEqual(seen.world.time, { seconds: 66600, scale: 30, frozen: true });
+    assert.equal(seen.world.weather.type, '614a1f91'); // joaat("sunny")
+    assert.deepEqual(seen.world.police, { mode: 'capped', max_level: 2 });
+    assert.equal(seen.world.hidden[0].model, 'eebae6ad3830e800'); // model hash of "airbus"
+    assert.deepEqual(seen.cleared.kinds, ['vehicles']);
+    await until(() => seen.npc?.owner === p.id && !seen.box);
+    assert.deepEqual(seen.npc.task, { type: 'go_to', to: { x: 9, y: 9, z: 9 }, speed: 1 });
+    await p.send({ type: 'entity_state', states: [{ id: seen.npc.id, epoch: seen.npc.owner_epoch, position: { x: 9, y: 9, z: 9 },
+      rotation: [0, 0, 0, 1], velocity: { x: 0, y: 0, z: 0 }, task_done: seen.npc.task_id }] });
+    await until(() => seen.texts.length >= 1);
+    await p.send({ type: 'entity_damage', id: seen.npc.id, amount: 40 });
+    await until(() => seen.npc.health === 60);
+    assert.equal(seen.npc.task.type, 'flee');
+    await p.send({ type: 'entity_damage', id: seen.npc.id, amount: 900 });
+    await until(() => seen.npc.dead && seen.texts.length >= 4);
+    assert.deepEqual(seen.texts, ['task_done 0 by=World', 'damaged 40 by=World', 'damaged 900 by=World', 'died 900 by=World']);
+    // State set by a script outlives an empty room.
+    p.close();
+    await sleep(300);
+    const q = await enter(server, 'Later', { version: 8 });
+    assert.equal((await next(q, 'world')).settings.time.seconds, 66600);
+  } finally { await server.stop(); }
+});
+
+test('characters of identified players survive a restart; guests leave nothing', options, async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const env = { VITA_STORAGE: 'sqlite', VITA_DATABASE: path.join(mkdtempSync(path.join(tmpdir(), 'vita-char-')), 'vita.db'),
+    VITA_ACCOUNTS: 'optional', VITA_CSHARP_ASSEMBLY: stage('gamemodes', 'csharp', 'Characters', 'Characters.dll') };
+  const owner = { version: 8, ops: ['player.teleport', 'player.set_health', 'player.state'], identity: 'a'.repeat(64) };
+  const at = (seq, x) => ({ type: 'pose', seq, position: { x, y: 2, z: 3 }, heading: 45 });
+  let server = await host(env);
+  try {
+    const p = await enter(server, 'Ana', owner);
+    assert.equal(await text(p), 'Visit 1, 0 m so far.');
+    for (let i = 1; i <= 30; i++) { await p.send(at(i, i)); await sleep(60); }
+    await sleep(700);
+    p.close();
+    const g = await enter(server, 'Visita', { version: 8, ops: owner.ops });
+    assert.equal(await text(g), 'Guest: nothing will be saved.');
+    g.close();
+    await sleep(500);
+  } finally { await server.stop(); }
+  server = await host(env);
+  try {
+    const p = await enter(server, ' ANA ', owner);
+    const m = await text(p);
+    assert.match(m, /^Visit 2, (2\d|30) m so far\.$/);
+    const tp = await next(p, 'game_command');
+    assert.deepEqual([tp.op, tp.args], ['player.teleport', { x: 30, y: 2, z: 3, heading: 45 }]);
+  } finally { await server.stop(); }
+});
+
+test('a script that eats memory is stopped by its limit and the server goes on', { ...options, skip: process.platform === 'win32' ? options.skip : 'Windows job limit' }, async () => {
+  const server = await host({ VITA_SCRIPT_MEMORY_MB: '256' });
+  try {
+    const a = await enter(server, 'Memory');
+    await text(a);
+    await enter(server, 'Hog');
+    await server.waitStatus(s => s.script_host === 'down', 20000);
+    await server.waitStatus(s => s.script_host === 'running', 15000);
+    assert.equal(a.closed, false);
+    assert.equal(await text(await enter(server, 'Memory')), 'joins=1'); // a fresh host
+  } finally { await server.stop(); }
+});
+
+test('two joins with one nickname, at once: the script may accept both, the server takes one', options, async () => {
+  const server = await host({ VITA_ACCOUNTS: 'optional' });
+  try {
+    (await enter(server, 'Warm')).close(); // the host is answering from here on
+    const firsts = await Promise.all(['Dupla', 'dupla', 'DUPLA'].map(async name => {
+      const peer = await join(server, 'test', name, { version: 8 });
+      return peer.receive(8000);
+    }));
+    assert.deepEqual(firsts.map(m => m.code ?? m.type).sort(), ['name_in_use', 'name_in_use', 'welcome']);
   } finally { await server.stop(); }
 });

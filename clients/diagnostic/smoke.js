@@ -63,7 +63,7 @@ async function main() {
   try {
     const initial = await status(port, value => value.players === 0, 8000);
     assert.equal(initial.protocol, 4);
-    assert.deepEqual(initial.protocols, [4, 5, 6, 7]);
+    assert.deepEqual(initial.protocols, [4, 5, 6, 7, 8]);
     assert.equal(initial.storage, 'memory');
     assert.equal(initial.network.ready_handshake, true);
     peers.push(launch('Alice', 'airport-check', ['--protocol', '5', '--fake-pose', '--duration', '10', '--respawn-after', '4', '--expect-peers', '3'], port, env));

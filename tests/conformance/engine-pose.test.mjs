@@ -93,7 +93,7 @@ test('v4 sessions cannot send poses and v5 validates pose shape', async () => {
     await heading.send(pose(1, 0, 0, 0, 400));
     await heading.expectError('invalid_pose');
 
-    await (await join(server, 'one', 'Eight', { version: 8 })).expectError('protocol_mismatch');
+    await (await join(server, 'one', 'Nine', { version: 9 })).expectError('protocol_mismatch');
   } finally { await server.stop(); }
 });
 

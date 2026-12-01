@@ -391,3 +391,45 @@ Build SHA-256 `e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993`
 - `SET_PED_AMMO_BY_TYPE`, `_REFILL_AMMO_IN_CURRENT_PED_WEAPON` e `SET_PED_INFINITE_AMMO_CLIP` foram chamadas sem efeito comprovado.
 - **Queda causada pelo ensaio:** `SET_AMMO_IN_CLIP` `0x4a8e1c0` recebeu o hash da arma no segundo argumento, que é um ponteiro. 0xc0000005 em `0x10ff7b0`, leitura de `0x298d4e30`, pilha `0x4aa3fb2` ← `0x4a8e218` ← stub do VITA. A tabela do ScriptHook VI dá `uint` a esse argumento; a nossa referência já indicava `q`. **Conferir a desmontagem antes de chamar native com nome de terceiros.**
 - Dinheiro: não encontrado. A busca por pares (407, 2480) deu 160 ocorrências sem confirmação; nada foi escrito.
+
+## Mundo compartilhado (30/11/2026)
+
+Build `e95020b2…`, VIctory-Neo, perfis `neo1` e `neo2`. Nomes de natives do ScriptHook VI (`505c54a`), conferidos por desmontagem antes de chamar (`tools/research/disasm_native.py`). Scripts e registros em `vita-runtime\analysis\world1`.
+
+**Natives que exigem thread de script.** `PAUSE_CLOCK` `0x3cd53c0` derrubou o jogo (0xc0000005 em `0x29974e8`, leitura de `0x123`): `0xa54d90` devolve a thread corrente, nula fora da VM. Erro do ensaio: o `call` estava visível na desmontagem e não foi resolvido. `tools/research/script_context_check.py` procura esse alcance por calls diretos; `native.call` recusa esse handler. `0x4f61e80` (id do script) tolera ausência e devolve 0.
+
+**Hora.** `0x3cd69a0(h,m,s,avisar)` gravou 21:15 e 9:40; relógio em `0xab5cdd0` (3 int32). O byte `0x92e0031`, que `PAUSE_CLOCK` grava, pausa e solta o relógio.
+
+**Clima.** `0x3e920d0(tipo, fixar, aplicar, transição, segundos, 0, 1)`: na hora e por transição de 20 s (concluída em 20–25 s). Índices atual/seguinte em `0xab46190`/`0xab46194`, lista `0xab45eb8` (0x38 por tipo, hash em +0). `sunny` e `fog` são apelidos (tabela de `0x1cd5210`): o jogo passa a indicar `57f53c65` e `9033ff87`. 168 tipos na lista.
+
+**Densidade.** Os globais das natives `*_THIS_FRAME` voltam a 1 antes da leitura, mesmo gravados a cada quadro pelo método do ped. Os leitores (`0x513f300`, `0x4f566a0`, `0x4ed4f00`, `0xe9f40`, `0x4ea85a0`) multiplicam outros fatores que o jogo não repõe: `0xa4a7d40`, `0xa4a7d3c`, `0x6dd5870`, `0x6dd5878`, `0x6dd58a0`. Com 0, pedestres caíram de 204 para 160 e voltaram a 200; o que já existia permanece, daí a remoção por varredura.
+
+**Tipo de população.** Bits 18–21 de `entidade+0xe8` (`0x3c2fd10`). Observado: 3 e 4 cenário, 5 ambiente, 6/7 permanente/missão (as nossas criações), 0 nos objetos criados. A varredura só remove 3 a 5. Remover ocupantes e depois o carro funciona; os de cenário são repostos em cerca de 2 s.
+
+**Classes de veículo.** Seis vtables: carro `0x6510ac0`, moto `0x6510f50`, helicóptero `0x65118d0`, avião `0x65121d0`, vagão `0x6512660`, trem/especial `0x6512b00`; o slot 46 (SetMatrix) é `0x506de00` em todas. A fila só aceitava carros; agora aceita as seis. Num jogo, carro, moto (`esskey`), helicóptero (`swift`), avião (`duster`) e aerobarco (`airgator`, vtable da moto) foram criados, movidos (erro de 0 a 0,23 m) e removidos; o jogador sentou e saiu de todos (na moto, na segunda tentativa). Com participantes sintéticos, clone de moto e de avião seguiu a rede por 45 s: a moto com o piloto caindo e sendo recolocado nove vezes; o avião com a altura oscilando até 6 m. Entre dois jogos, não ensaiado.
+
+**Objetos.** Fila assíncrona `0x1276fa0(descritor, criado, falhou, válido, 0)`, descritor por `0x86e840`; pool `0xabbe2e8`, vtable `0x633e180`, SetMatrix `0x5270110`. Barril e banco criados (modelo não carregado antes), movidos, ocultados, com colisão desligada e religada e removidos, tudo conferido por leitura (`IS_ENTITY_VISIBLE`, `GET_ENTITY_COLLISION_DISABLED`).
+
+**Peds de qualquer modelo.** Fila `0xc4ff40`, descritor `0x9ac2e0`: segundo protagonista, pombo, tatu, raposa e cão criados, com andar e perambular. A aparência usa a variação padrão.
+
+**Veículo não carregado.** O pedido da fila `0x7920b0` carrega o modelo: `akane`, ausente do mundo, foi criado. O limite `model_not_loaded` deixou de existir; `IS_MODEL_A_VEHICLE` `0x4460540` confere o tipo.
+
+**Ocultar modelo.** `CREATE_MODEL_HIDE` `0x3c06bc0` e `REMOVE_MODEL_HIDE` `0x3c11140`: visível 1 → 0 → 1 em dois objetos do mapa.
+
+**Polícia.** `_SET_DISABLE_PLAYER_WANTED_LEVEL` não segurou (nível 3 voltou em 25 s). O limite `0xa0206cc` e o score `0xa0206c8` gravados a cada quadro seguraram: com 0, `VI_RAISE` `0x3e91db0` pedindo 3 ficou em 0 por 40 s; com 2, pedindo 5 ficou em 2; devolvidos ao jogo no fim.
+
+**Armas.** `_GIVE_WEAPON_COLLECTION_TO_PED` funciona em NPC e clone: 157 coleções lidas, 32 armas distintas na mão. No jogador local não teve efeito (29/11). `SET_CURRENT_PED_WEAPON` `0x4a8eca0` pôs o clone de mãos vazias. Dano 25 no jogador local: 170 → 145. `SET_ENTITY_HEALTH` 0 matou NPC nos dois jogos.
+
+**Pulo.** `TASK_JUMP` `0x44c6ef0` rodou em NPC duas vezes sem efeito: a altura não mudou. Pulo do clone continua sem solução.
+
+**Tiro.** `_SHOOT_TRIGGER_AT_COORDS` `0x4bdbe60(ped, alvo, 1, 1.0, 0, 1.0)` pôs `IS_PED_SHOOTING` em 1 num NPC armado. Quatro séries a 6 m não mudaram a vida de outro NPC e uma a 5 m não mudou a do jogador (145): nesses ensaios o disparo não feriu. Ligado à ponte (`fire` na pose) e opcional (`--clone-shots`): num ensaio com participantes sintéticos a vida do jogador foi de 145 a 85 sem causa identificada (o operador jogava; havia moto e avião por perto). O efeito na tela não foi conferido. Um ensaio anterior foi interrompido quando o jogo parou de processar quadros (recarregamento, causa não isolada). `TASK_GO_TO_COORD_WHILE_AIMING_AT_COORD` `0x44c5f80` não moveu o NPC.
+
+**Pulo, de novo.** `_TASK_JUMP_2` `0x44c6e60`, com alvo e com velocidade, e `TASK_JUMP` correndo: `IS_PED_JUMPING` 0 e altura igual.
+
+**Vida e luzes de veículo.** Motor e lataria vão de 0 a 1. Pedir 0,3 no motor leu 0; pedir 0,4 na lataria leu 0,52: semântica desconhecida, não sincronizado. `SET_VEHICLE_LIGHTS` rodou, sem leitura do efeito.
+
+**Vento.** `SET_WIND_SPEED` não teve efeito. A velocidade sai da ficha do clima ativo (ponteiro em `+0x28` do tipo): `+8` mínimo, `+0xc` máximo, `+0x10` graus de onde sopra (`0x6e7820`, `0x1d90740`), e vai para `0x9feffc0` (direção) e `0x9feffcc`. Com 10 e 3 gravados nos dois climas ativos, `GET_WIND_SPEED` leu 10,0 e 3,0 por 8 s cada, direção (-1,0) e (0,-1) para 90 e 0 graus; devolvido, 1,32. Gravar os globais a cada quadro valeu só 7,5% do tempo.
+
+**Dois jogos.** `WorldDemo` com um cliente entrando 19 s depois: mesmos relógio, clima, limite de polícia e densidade nos dois; posição do cão, do NPC, do carro e do barril com até 0,5 m de diferença; morte (vida 0) nos dois; tudo devolvido no fim. Tráfego compartilhado: 12–20 cópias a 0–2,5 m do original (as leituras dos dois jogos não são simultâneas); anfitrião saiu e o outro assumiu os carros em menos de 1 s; carros próprios do não anfitrião de 33 para 0–2 em cerca de 60 s. PvP: 40 no clone, 170 → 130 no alvo.
+
+**Rede ruim** (80±30 ms por sentido, 2% de paradas, `tools/netsim.py`), 6–10 FPS: a pé, erro mediano de 0,8–2,5 m e p95 de 1,3–5,2 m; de carro, 0,02–0,3 m e 0,6–0,7 m. Nenhuma sessão caiu. O personagem do segundo jogo foi movido por tarefas da engine, não pelo teclado.
