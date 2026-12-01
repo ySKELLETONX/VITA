@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="C# gamemode guide for the VITA server: persistent API, protocol v7 game commands, storage, per-event Runner, limits and validation.">
+  <meta name="description" content="C# gamemode guide for the VITA server: persistent API, protocol v7, v8 shared world game commands, storage, per-event Runner, limits and validation.">
   <title>Developing C# gamemodes · VITA Docs</title>
   <link rel="alternate" hreflang="pt-BR" href="./index.html">
   <link rel="alternate" hreflang="en" href="./en.html">
@@ -55,6 +55,7 @@
         <nav class="side-nav" aria-label="Sections">
           <p class="nav-label">GET STARTED</p>
           <a href="#visao-geral" class="nav-link active">Overview</a>
+          <a href="#novidades" class="nav-link">What’s new</a>
           <a href="#escolher-modo" class="nav-link">Choose a model</a>
           <a href="#inicio-rapido" class="nav-link">Quick start</a>
           <a href="#primeiro-script" class="nav-link">First script</a>
@@ -65,12 +66,16 @@
           <a href="#operacoes" class="nav-link">Game operations</a>
           <a href="#conectar-jogo" class="nav-link">Connect a game</a>
           <a href="#npcs-veiculos" class="nav-link">NPCs and vehicles</a>
+          <a href="#mundo-compartilhado" class="nav-link">Shared world</a>
+          <a href="#entidades-sala" class="nav-link">Room entities</a>
+          <a href="#combate" class="nav-link">Combat</a>
           <a href="#ui" class="nav-link">Interface (UI)</a>
           <a href="#natives" class="nav-link">Natives</a>
           <a href="#erros" class="nav-link">Command errors</a>
           <a href="#host-armazenamento" class="nav-link">Storage</a>
           <a href="#politica-pose" class="nav-link">Pose policy</a>
           <a href="#protocolo-v7" class="nav-link">Protocol v7</a>
+          <a href="#protocolo-v8" class="nav-link">Protocol v8</a>
           <p class="nav-label">PER-EVENT RUNNER</p>
           <a href="#ciclo-de-vida" class="nav-link">Lifecycle</a>
           <a href="#eventos" class="nav-link">Typed events</a>
@@ -80,6 +85,7 @@
           <a href="#logs" class="nav-link">Logs</a>
           <p class="nav-label">OPERATION</p>
           <a href="#configuracao" class="nav-link">Configuration</a>
+          <a href="#contas-operacao" class="nav-link">Accounts and operation</a>
           <a href="#exemplo-freeroam" class="nav-link">FreeRoam example</a>
           <a href="#compilar-testar" class="nav-link">Build and test</a>
           <a href="#ativar" class="nav-link">Enable on the server</a>
@@ -100,9 +106,23 @@
           <p class="lead">Write .NET 8 server scripts with in-memory state, timers, storage, messages and commands sent to each player's game.</p>
           <div class="intro-meta">
             <span class="meta-chip"><span class="chip-dot"></span> API available</span>
-            <span>.NET 8</span><span class="meta-separator">·</span><span>Persistent host</span><span class="meta-separator">·</span><span>Protocols v4 to v7</span>
+            <span>.NET 8</span><span class="meta-separator">·</span><span>Persistent host</span><span class="meta-separator">·</span><span>Protocols v4 to v8</span>
           </div>
-          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>C# commands were tried in a single game</strong><p>On 2026-11-29, teleport, NPC, vehicle, health and non-lethal damage ran from C# in a real game: one client and one pass per operation. Natives, lethal damage and load were not tested. See the evidence for each operation in <a href="#operacoes">Game operations</a>.</p></div></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Tried on a single PC</strong><p>C# commands ran in one game on 2026-11-29, and the shared world ran with two games on the same PC on 2026-11-30. Two machines, a real network, many real players and natives from C# were not verified. The evidence for each item is in <a href="#operacoes">game operations</a> and <a href="#mundo-compartilhado">shared world</a>.</p></div></div>
+        </section>
+
+        <section class="doc-section" id="novidades" data-title="What’s new">
+          <div class="section-kicker">GET STARTED</div>
+          <h2>New on 2026-11-30</h2>
+          <p>Protocol v8 adds the room’s world. v4 to v7 clients are still accepted and see none of it.</p>
+          <div class="table-wrap"><table><thead><tr><th>New</th><th>What changes</th></tr></thead><tbody>
+            <tr><td><a href="#mundo-compartilhado">Shared world</a></td><td>Time, weather, traffic, pedestrians, police and hidden objects per room, also for late joiners.</td></tr>
+            <tr><td><a href="#entidades-sala">Room entities</a></td><td>NPCs, vehicles and objects everyone sees, with health kept by the server and ownership that moves between clients.</td></tr>
+            <tr><td><a href="#combate">Combat</a></td><td>Weapon in the clone’s hand (32 weapons) and damage between players, off by default.</td></tr>
+            <tr><td>Models</td><td>NPC or vehicle of a model not loaded yet: <code>GameHash.Model("name")</code> gives the hash and the game loads it. <code>model_not_loaded</code> no longer exists; the NPC model is now <code>ulong</code>.</td></tr>
+            <tr><td><a href="#contas-operacao">Accounts and operation</a></td><td>Owned nicknames, bans, rooms with their own token, administration, backups, metrics, TLS and script resource limits.</td></tr>
+            <tr><td>Examples</td><td><a href="../../gamemodes/csharp/WorldDemo/WorldDemo.cs">WorldDemo</a> (world) and <a href="../../gamemodes/csharp/Characters/Characters.cs">Characters</a> (character saved by nickname).</td></tr>
+          </tbody></table></div>
         </section>
 
         <section class="doc-section" id="escolher-modo" data-title="Choose a model">
@@ -118,7 +138,8 @@
             <tr><td>Timers</td><td><code>Every</code> and <code>After</code></td><td>Only inside the callback</td></tr>
             <tr><td>Storage</td><td>Scope chosen by the script</td><td>The event's room</td></tr>
             <tr><td>Messages to players</td><td>At any time</td><td>In a notification result</td></tr>
-            <tr><td>Game commands</td><td>Yes, for v7 clients</td><td>No</td></tr>
+            <tr><td>Game commands</td><td>Yes, for v7 and v8 clients</td><td>No</td></tr>
+            <tr><td>Shared world</td><td>Yes, for v8 clients</td><td>No</td></tr>
             <tr><td>Example</td><td><a href="../../gamemodes/csharp/Sandbox/Sandbox.cs">Sandbox</a></td><td><a href="../../gamemodes/csharp/FreeRoam/FreeRoam.cs">FreeRoam</a></td></tr>
           </tbody></table></div>
         </section>
@@ -184,11 +205,14 @@ public sealed class MyMode : GameScript
             <tr><td><code>OnPlayerJoinedAsync(player)</code></td><td>Join confirmed. <code>Pose</code> is usually null at this point.</td></tr>
             <tr><td><code>OnPlayerLeftAsync(player, reason)</code></td><td>Player left. <code>Connected</code> is already false.</td></tr>
             <tr><td><code>OnRespawnAsync(player, sequence, spawnEpoch)</code></td><td>Respawn confirmed by the server.</td></tr>
-            <tr><td><code>OnCapabilitiesAsync(player)</code></td><td>An active v7 client announced or changed its operations. Announcements made before <code>ready</code> are already in <code>Operations</code> on join.</td></tr>
+            <tr><td><code>OnCapabilitiesAsync(player)</code></td><td>An active v7 or v8 client announced or changed its operations. Announcements made before <code>ready</code> are already in <code>Operations</code> on join.</td></tr>
             <tr><td><code>OnPoseViolationAsync(player, violation)</code></td><td>Implausible pose, at most once per second per player. Depends on the <a href="#politica-pose">pose policy</a>.</td></tr>
+            <tr><td><code>OnUiEventAsync(player, e)</code></td><td>Event from an open <a href="#ui">screen</a>.</td></tr>
+            <tr><td><code>OnEntityEventAsync(e)</code></td><td>Something happened to a <a href="#entidades-sala">room entity</a>. <code>Kind</code>: <code>created</code>, <code>deleted</code>, <code>died</code>, <code>damaged</code>, <code>task_done</code>, <code>owner_changed</code>.</td></tr>
+            <tr><td><code>OnPlayerDamageAsync(victim, attacker, amount)</code></td><td>A player hurt another one, in a room with <a href="#combate">PvP</a>.</td></tr>
             <tr><td><code>OnStopAsync()</code></td><td>Normal shutdown, with a 1-second deadline.</td></tr>
           </tbody></table></div>
-          <div class="info-grid"><div><span class="info-label">ADMISSION DEADLINE</span><strong>2 s</strong><p>A delay or a host that is down results in <code>gamemode_unavailable</code>. An exception in <code>OnPreJoinAsync</code> results in <code>join_denied</code>.</p></div><div><span class="info-label">RESTART</span><strong>0,5 a 30 s</strong><p>If the host exits, the server restarts it with increasing delay. Memory is lost; connections stay.</p></div></div>
+          <div class="info-grid"><div><span class="info-label">ADMISSION DEADLINE</span><strong>2 s</strong><p>A delay or a host that is down results in <code>gamemode_unavailable</code>. An exception in <code>OnPreJoinAsync</code> results in <code>join_denied</code>.</p></div><div><span class="info-label">RESTART</span><strong>0.5 to 30 s</strong><p>If the host exits, the server restarts it with increasing delay. Memory is lost; connections stay.</p></div></div>
           <p>Callbacks run one at a time and interleave only at <code>await</code>. Code that blocks the thread stalls the whole script, including admission. Exceptions are logged.</p>
           <p class="note">After a restart, <code>OnPlayerJoinedAsync</code> is not repeated for players already connected. Iterate over <code>Server.Players</code> in <code>OnStartAsync</code>.</p>
         </section>
@@ -202,6 +226,7 @@ public sealed class MyMode : GameScript
             <tr><td><code>Find(playerId)</code></td><td>Player by identifier, or <code>null</code>.</td></tr>
             <tr><td><code>InRoom(room)</code></td><td>Players in a room.</td></tr>
             <tr><td><code>BroadcastAsync(room, text)</code></td><td>Message to the room. Individual delivery failures are ignored.</td></tr>
+            <tr><td><code>World(room)</code></td><td>The room’s <a href="#mundo-compartilhado">shared world</a>.</td></tr>
             <tr><td><code>Every(period, callback)</code></td><td>Repeating timer. Dispose the <code>IDisposable</code> to cancel it.</td></tr>
             <tr><td><code>After(delay, callback)</code></td><td>One-shot timer, also cancellable.</td></tr>
             <tr><td><code>Storage(scope)</code></td><td><a href="#host-armazenamento">Storage</a> for the given scope.</td></tr>
@@ -226,9 +251,10 @@ public sealed class MyMode : GameScript
           <p><code>Player</code> represents one connection. Game methods act only on that player's game.</p>
           <div class="table-wrap"><table><thead><tr><th>Member</th><th>Description</th></tr></thead><tbody>
             <tr><td><code>Id</code>, <code>Name</code>, <code>Room</code>, <code>Connected</code></td><td>Connection identity and state.</td></tr>
+            <tr><td><code>Identified</code>, <code>StorageKey</code></td><td>Proved to own the nickname (<a href="#contas-operacao">accounts</a>); stable storage key of that nickname. Keep durable data only for identified players.</td></tr>
             <tr><td><code>Pose</code></td><td>Last accepted pose (<code>X</code>, <code>Y</code>, <code>Z</code> and <code>Heading</code> in degrees), updated at 5 Hz. Reported by the client.</td></tr>
             <tr><td><code>Operations</code>, <code>Supports(op)</code></td><td>Operations announced by the client.</td></tr>
-            <tr><td><code>SendMessageAsync(text)</code></td><td>Message to v6 or v7 clients: 1 to 256 UTF-8 bytes, no control characters.</td></tr>
+            <tr><td><code>SendMessageAsync(text)</code></td><td>Message to v6 or newer clients: 1 to 256 UTF-8 bytes, no control characters.</td></tr>
             <tr><td><code>KickAsync()</code></td><td>Ends the session with code <code>kicked</code>.</td></tr>
             <tr><td><code>TeleportAsync(pose)</code></td><td>Teleports the player.</td></tr>
             <tr><td><code>GetStateAsync()</code></td><td><code>PlayerGameState</code>: pose and health.</td></tr>
@@ -239,7 +265,7 @@ public sealed class MyMode : GameScript
             <tr><td><code>CallNativeAsync(hash, args)</code></td><td>Calls a <a href="#natives">native</a> of the supported build.</td></tr>
             <tr><td><code>CommandAsync(op, args)</code></td><td>Sends an operation by name and returns <code>JsonElement</code>.</td></tr>
           </tbody></table></div>
-          <p class="note">The Python bridge only writes messages to its own log; it does not draw them in the game yet. A distant teleport takes about 25 seconds, above the default 10-second deadline: raise <code>VITA_COMMAND_TIMEOUT_MS</code>. There is no weapons method: the routines have not been identified in this build.</p>
+          <p class="note">The Python bridge only writes messages to its own log; it does not draw them in the game yet. A distant teleport takes about 25 seconds, above the default 10-second deadline: raise <code>VITA_COMMAND_TIMEOUT_MS</code>. There is no weapons method for the player: weapon collections only took effect on NPCs and clones.</p>
         </section>
 
         <section class="doc-section" id="operacoes" data-title="Host: game operations">
@@ -248,13 +274,13 @@ public sealed class MyMode : GameScript
           <p>The server only sends operations the client announced; others fail with <code>unsupported</code>. The executor is <a href="../../tools/vita_engine_api.py">vita_engine_api.py</a>, limited to build <code>e95020b2…</code>. “Run from C#” refers to the trial with one client, one ped model and one car model.</p>
           <div class="table-wrap"><table><thead><tr><th>C# method</th><th>Operation</th><th>Evidence</th><th>Requirement</th></tr></thead><tbody>
             <tr><td><code>TeleportAsync</code></td><td><code>player.teleport</code></td><td><span class="tag tag-run">run from C#</span></td><td>—</td></tr>
-            <tr><td><code>CreateNpcAsync</code></td><td><code>npc.create</code></td><td><span class="tag tag-run">run from C#</span></td><td>The player's own model</td></tr>
+            <tr><td><code>CreateNpcAsync</code></td><td><code>npc.create</code></td><td><span class="tag tag-run">run from C#</span></td><td>Any ped model</td></tr>
             <tr><td><code>Npc.GoToAsync</code></td><td><code>npc.go_to</code></td><td><span class="tag tag-run">run from C#</span></td><td>—</td></tr>
             <tr><td><code>Npc.StandStillAsync</code></td><td><code>npc.stand</code></td><td><span class="tag tag-run">run from C#</span></td><td>—</td></tr>
             <tr><td><code>Npc.SetHeadingAsync</code></td><td><code>npc.heading</code></td><td><span class="tag tag-run">run in the game</span> ok from C#, heading not measured</td><td>—</td></tr>
             <tr><td><code>DeleteAsync</code></td><td><code>entity.delete</code></td><td><span class="tag tag-run">run from C#</span></td><td>Vehicle must be empty</td></tr>
             <tr><td><code>GetMissionsAsync</code></td><td><code>mission.state</code></td><td><span class="tag tag-run">run from C#</span></td><td>—</td></tr>
-            <tr><td><code>CreateVehicleAsync</code></td><td><code>vehicle.create</code></td><td><span class="tag tag-run">run from C#</span></td><td>Model already present near the player</td></tr>
+            <tr><td><code>CreateVehicleAsync</code></td><td><code>vehicle.create</code></td><td><span class="tag tag-run">run from C#</span></td><td>Any vehicle model</td></tr>
             <tr><td><code>SeatOwnerAsync(0…2)</code></td><td><code>vehicle.seat</code></td><td><span class="tag tag-run">run in the game</span> seat 0 from C#; 1 and 2 reported by the other work stream, 2 only with a clone</td><td>—</td></tr>
             <tr><td><code>SeatOwnerAsync(3…15)</code></td><td><code>vehicle.seat</code></td><td><span class="tag tag-none">not run</span></td><td><code>--allow-unverified</code></td></tr>
             <tr><td><code>GetStateAsync</code></td><td><code>player.state</code></td><td><span class="tag tag-run">run from C#</span></td><td>—</td></tr>
@@ -263,6 +289,7 @@ public sealed class MyMode : GameScript
             <tr><td><code>GetHealthAsync</code></td><td><code>entity.get_health</code></td><td><span class="tag tag-run">run from C#</span> non-lethal, peds only</td><td>Health 0, lethal damage or vehicle health: <code>--allow-unverified</code></td></tr>
             <tr><td><code>GameEntity.SetHealthAsync</code></td><td><code>entity.set_health</code></td><td><span class="tag tag-run">run from C#</span> non-lethal, peds only</td><td>Health 0, lethal damage or vehicle health: <code>--allow-unverified</code></td></tr>
             <tr><td><code>Npc.DamageAsync</code></td><td><code>npc.damage</code></td><td><span class="tag tag-run">run from C#</span> non-lethal, peds only</td><td>Health 0, lethal damage or vehicle health: <code>--allow-unverified</code></td></tr>
+            <tr><td><code>Npc.GiveWeaponsAsync</code></td><td><code>npc.weapon</code></td><td><span class="tag tag-run">run in the game</span> outside C#</td><td>One of the game's weapon collections; has no effect on the player</td></tr>
             <tr><td><code>CallNativeAsync</code></td><td><code>native.call</code></td><td><span class="tag tag-none">not run</span></td><td><code>--allow-natives</code></td></tr>
           </tbody></table></div>
           <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Executor options</strong><p><code>--allow-unverified</code> and <code>--allow-natives</code> are bridge options and require <code>--engine-teleport</code>. <code>--allow-unverified</code> allows health 0, lethal damage, vehicle health and seats 3 to 15, which have never been run; <code>--allow-natives</code> allows any native. Both can crash the game, and the owner of each client decides whether to enable them. <code>Supports</code> reports the operation, not these limits: values that are not allowed fail with <code>unsupported</code>. See the <a href="../evidence/csharp-game-api-static-20261129.md">evidence and live trial</a> (in Portuguese).</p></div></div>
@@ -271,7 +298,7 @@ public sealed class MyMode : GameScript
         <section class="doc-section" id="conectar-jogo" data-title="Host: connect a game">
           <div class="section-kicker">PERSISTENT HOST</div>
           <h2>Connect a game</h2>
-          <p>The bridge connects a game process to the room and announces operations before <code>ready</code>. Without <code>--engine-teleport</code>, or if it falls back to v5 on an old server, it announces none.</p>
+          <p>The bridge connects a game process to the room and announces operations before <code>ready</code>. Without <code>--engine-teleport</code>, or if it falls back to v5 on an old server, it announces none. On v8 it also announces <code>entity.sync</code>, which lets it own <a href="#entidades-sala">room entities</a>; on a v7 server it continues without the room’s world.</p>
           <div class="code-block"><div class="code-head"><span>PowerShell · VITA root, with VITA_JOIN_TOKEN set</span><button type="button" class="copy-button" aria-label="Copy command">Copy</button></div><pre><code>python tools/vita_bridge.py --pid $gamePid --room my_room --name Alice --engine-teleport</code></pre></div>
           <p>Here, <code>$gamePid</code> is the game process PID. The server needs <code>VITA_AIRPORT_ENGINE</code>; for tests without that point, use <code>--allow-no-airport</code>. The bridge log records <code>capabilities</code>, <code>game_result</code> and <code>gamemode_message</code>.</p>
           <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Writes to game memory</strong><p>Use only an isolated profile of the supported build and one writing tool per process.</p></div></div>
@@ -280,12 +307,13 @@ public sealed class MyMode : GameScript
         <section class="doc-section" id="npcs-veiculos" data-title="Host: NPCs and vehicles">
           <div class="section-kicker">PERSISTENT HOST</div>
           <h2>NPCs and vehicles</h2>
-          <p>Each entity exists only in the <code>Owner</code>'s game; it is not replicated. <code>Handle</code> is valid only for that player's current game session.</p>
+          <p>Each entity exists only in the <code>Owner</code>'s game; it is not replicated. For what everyone sees, use <a href="#entidades-sala">room entities</a>. <code>Handle</code> is valid only for that player's current game session.</p>
           <div class="table-wrap"><table><thead><tr><th>Method</th><th>Rule</th></tr></thead><tbody>
             <tr><td><code>Npc.GoToAsync(to, speed)</code></td><td>Straight line, no obstacle avoidance. Speed from 0.5 to 3: 1 walks, 2 runs, 3 sprints.</td></tr>
             <tr><td><code>Npc.StandStillAsync()</code></td><td>Stops the NPC.</td></tr>
             <tr><td><code>Npc.SetHeadingAsync(degrees)</code></td><td>Heading in degrees, from −360 to 360.</td></tr>
             <tr><td><code>Npc.DamageAsync(amount)</code></td><td>Damage from 1 to 100,000.</td></tr>
+            <tr><td><code>Npc.GiveWeaponsAsync(collection)</code></td><td>A game collection by name, such as <code>"LO_MISSION_DEFAULT_PISTOL"</code>. Replaces what the NPC carries.</td></tr>
             <tr><td><code>Vehicle.SeatOwnerAsync(seat)</code></td><td>Puts the owner in a free seat, 0 to 15. 0 is the driver.</td></tr>
             <tr><td><code>GetHealthAsync()</code>, <code>SetHealthAsync(n)</code></td><td>Shared by NPCs and vehicles in the API. Health from 0 to 100,000.</td></tr>
             <tr><td><code>DeleteAsync()</code></td><td>Removes the entity.</td></tr>
@@ -304,7 +332,97 @@ public sealed class MyMode : GameScript
     }
     catch (CommandException e) { Server.Log($"NPC: {e.Code}"); }
 }</code></pre></div>
-          <p class="note">Executor limits: 32 NPCs and 16 vehicles created by commands. For NPCs, omit <code>model</code>: other models fail with <code>model_not_loaded</code>. For vehicles, the model is the game's 64-bit hash. If creation ends in <code>game_timeout</code>, the vehicle may appear later, stopped in the air and without a <code>Handle</code>. When the session ends, the bridge tries to remove entities created by commands; occupied vehicles remain.</p>
+          <p class="note">Executor limits: 32 NPCs and 16 vehicles created by commands. The model is the game's 64-bit hash (<code>GameHash.Model</code>); a model of the wrong type fails with <code>wrong_model_type</code>. If creation ends in <code>game_timeout</code>, the vehicle may appear later, stopped in the air and without a <code>Handle</code>. When the session ends, the bridge tries to remove entities created by commands; occupied vehicles remain.</p>
+        </section>
+
+        <section class="doc-section" id="mundo-compartilhado" data-title="Host: shared world">
+          <div class="section-kicker">PERSISTENT HOST</div>
+          <h2>Shared world</h2>
+          <p><code>Server.World(room)</code> holds what the room’s v8 clients should apply, including players who join later. The server does not verify that a game applied it. A null setting stays with the game; a setting made by a script remains while the room is empty, until the server restarts. Contract: <a href="../shared-world.md">shared-world.md</a> (in Portuguese).</p>
+          <div class="table-wrap"><table><thead><tr><th>Method</th><th>Effect and limits</th><th>Evidence</th></tr></thead><tbody>
+            <tr><td><code>SetTimeAsync</code>, <code>GetTimeAsync</code></td><td>Clock, speed (0 to 3,600 game seconds per second) and freezing.</td><td><span class="tag tag-run">run from C#</span> same clock in both games</td></tr>
+            <tr><td><code>GetSettingsAsync()</code></td><td>Returns a <code>JsonElement</code> with the room's current settings, including null values. <code>GetTimeAsync()</code> reads its <code>time</code> field.</td><td><span class="tag tag-static">host tested</span> with fake clients; does not confirm application in the game</td></tr>
+            <tr><td><code>SetWeatherAsync</code></td><td>Type by name (<code>sunny</code>, <code>fog</code>) and a transition of up to 1 hour.</td><td><span class="tag tag-run">run from C#</span> same weather in both games</td></tr>
+            <tr><td><code>SetWindAsync</code></td><td>Speed from 0 to 100 and direction in degrees.</td><td><span class="tag tag-run">run in the game</span> outside C#: 10 and 3 requested, 10.0 and 3.0 read back; on-screen effect not checked</td></tr>
+            <tr><td><code>SetTrafficAsync</code></td><td>On or off, density and parked cars (0 to 1), shared. Turning it off takes about a minute in a busy place.</td><td><span class="tag tag-run">run from C#</span> density; shared mode ran with two games, outside WorldDemo</td></tr>
+            <tr><td><code>SetPedestriansAsync</code></td><td>Density of pedestrians and scenarios, 0 to 1. The game’s own pedestrians are not synchronized.</td><td><span class="tag tag-run">run from C#</span></td></tr>
+            <tr><td><code>SetPoliceAsync</code></td><td><code>Off</code>, <code>Capped</code> (maximum level from 0 to 6) or <code>Game</code>. Officers already in pursuit are not removed.</td><td><span class="tag tag-run">run from C#</span> <code>Off</code>; <code>Capped</code> only outside C#</td></tr>
+            <tr><td><code>SetPvpAsync</code></td><td>Damage between players. See <a href="#combate">Combat</a>.</td><td><span class="tag tag-run">run in the game</span> outside C#</td></tr>
+            <tr><td><code>SetHiddenObjectsAsync</code></td><td>Replaces the list of hidden map objects: up to 64, radius from 0.1 to 100.</td><td><span class="tag tag-run">run in the game</span> two objects, outside C#</td></tr>
+            <tr><td><code>ClearAreaAsync</code></td><td>Removes ambient vehicles and/or pedestrians once, radius from 1 to 1,000. Returns how many clients were asked.</td><td><span class="tag tag-static">partial</span> the sweep ran in the game; the C# call, with fake clients</td></tr>
+          </tbody></table></div>
+          <div class="code-block"><div class="code-head"><span>The room’s world</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>var world = Server.World(player.Room);
+await world.SetTimeAsync(RoomTime.At(18, 30, scale: 60));
+await world.SetWeatherAsync("fog", TimeSpan.FromSeconds(20));
+await world.SetPoliceAsync(new Police(PoliceMode.Capped, 2));
+await world.SetTrafficAsync(new Traffic(true, Density: 0.5, Shared: true));
+await world.SetTimeAsync(null); // returns the clock to the game</code></pre></div>
+          <p><strong>Shared traffic:</strong> with <code>Shared: true</code>, one client in each group of nearby players creates the cars and the others receive copies. The host offers up to 24 cars with drivers; if it leaves, another one takes over. There are no parked cars in this mode. In the trial the handover took less than 1 second.</p>
+          <p>Without a script, the same world can come from a JSON file set in <code>VITA_WORLD_FILE</code>; <code>*</code> applies to the remaining rooms.</p>
+          <div class="code-block"><div class="code-head"><span>world.json</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>{"rooms": {
+  "*": {"police": {"mode": "off", "max_level": 0},
+        "time": {"seconds": 43200, "scale": 30, "frozen": false}},
+  "corrida": {"traffic": {"enabled": false, "density": 0, "parked": 0, "shared": false}}
+}}</code></pre></div>
+        </section>
+
+        <section class="doc-section" id="entidades-sala" data-title="Host: room entities">
+          <div class="section-kicker">PERSISTENT HOST</div>
+          <h2>Room entities</h2>
+          <p>A <code>ServerEntity</code> exists for the whole room: NPC, vehicle or object, up to 256 per room, and ids never repeat. Objects are fixed and have no owner. The others are simulated by a nearby client, the owner.</p>
+          <div class="table-wrap"><table><thead><tr><th>Method</th><th>Rule</th></tr></thead><tbody>
+            <tr><td><code>world.CreateNpcAsync(at, model, health, flees)</code></td><td>With no model, each client uses its own character’s. Default health 200.</td></tr>
+            <tr><td><code>world.CreateVehicleAsync(model, at, health)</code></td><td>Default health 1,000, kept by the server; it is not the game’s engine or body health.</td></tr>
+            <tr><td><code>world.CreateObjectAsync(model, at, collision)</code></td><td>No synchronized physics.</td></tr>
+            <tr><td><code>world.Entity(id)</code>, <code>GetEntitiesAsync()</code></td><td>Gets a reference by id or lists references to every entity in the room. <code>Entity(id)</code> does not check whether the id exists; use <code>GetStateAsync()</code> to read its state.</td></tr>
+            <tr><td><code>GetStateAsync()</code></td><td><code>EntityState</code>: kind, pose, health, death, owner and whether it is ambient traffic.</td></tr>
+            <tr><td><code>MoveAsync(pose)</code></td><td>Moves it for everyone; older states from the owner are ignored.</td></tr>
+            <tr><td><code>StandAsync</code>, <code>GoToAsync</code>, <code>TurnAsync</code>, <code>FollowAsync</code>, <code>FleeAsync</code></td><td>NPCs. <code>GoToAsync</code> goes in a straight line; speed from 0.5 to 3. <code>task_done</code> reports the end.</td></tr>
+            <tr><td><code>DriveAsync(speed)</code></td><td>Vehicles: the owner’s game drives around, speed from 1 to 60.</td></tr>
+            <tr><td><code>SetHealthAsync(n)</code>, <code>DamageAsync(n)</code></td><td>Health from 0 to 100,000; damage from 1 to 10,000. Health 0 kills it on every client.</td></tr>
+            <tr><td><code>SetVisibleAsync</code>, <code>SetCollisionAsync</code>, <code>SetFrozenAsync</code>, <code>SetInvincibleAsync</code>, <code>SetFleesAsync</code></td><td>The same on every client. <code>Flees</code>: the NPC flees from whoever hurts it.</td></tr>
+            <tr><td><code>DeleteAsync()</code></td><td>Removes it for everyone.</td></tr>
+          </tbody></table></div>
+          <div class="code-block"><div class="code-head"><span>An NPC and an object everyone sees</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>public override async Task OnPlayerJoinedAsync(Player player)
+{
+    while (player.Pose is null &amp;&amp; player.Connected) await Task.Delay(200);
+    if (player.Pose is not { } here) return;
+    try
+    {
+        var world = Server.World(player.Room);
+        var dog = await world.CreateNpcAsync(here, GameHash.Model("crm_dog_carolinastray_m_00"), health: 100, flees: true);
+        await dog.FollowAsync(player);
+        var barrel = await world.CreateObjectAsync(GameHash.Model("prop_am_barrel_metal_01a"), here);
+        await barrel.SetCollisionAsync(false);
+    }
+    catch (CommandException e) { Server.Log($"world: {e.Code}"); }
+}
+
+public override Task OnEntityEventAsync(EntityEvent e)
+{
+    if (e.Kind == "died") Server.Log($"entity {e.Entity.Id} died, by {Server.Find(e.PlayerId ?? "")?.Name}");
+    return Task.CompletedTask;
+}</code></pre></div>
+          <p><strong>Ownership:</strong> the nearest client with <code>entity.sync</code>, within 300 units. It changes if that client leaves, goes past 350, or another one is clearly closer.</p>
+          <p><strong>Range:</strong> each client receives entities within 400 units and drops them at 450. With nobody near, the entity stays still.</p>
+          <p><strong>Appearance:</strong> NPCs wear the model’s default outfit.</p>
+          <p class="note"><a href="../../gamemodes/csharp/WorldDemo/WorldDemo.cs">WorldDemo</a> ran with two games, the second joining 19 seconds later: dog, NPC, car and barrel stayed within 0.5 units of each other, and the death appeared in both. <code>FollowAsync</code> and the <code>FleeAsync</code> call are not part of that trial. Motorcycle, helicopter, plane and airboat were created and moved in one game only.</p>
+        </section>
+
+        <section class="doc-section" id="combate" data-title="Host: combat">
+          <div class="section-kicker">PERSISTENT HOST</div>
+          <h2>Combat between players</h2>
+          <p>With <code>SetPvpAsync(true)</code>, the damage a clone takes in the shooter’s game goes to the server, and the target’s own game applies it. Without it, the server relays no damage between players.</p>
+          <div class="code-block"><div class="code-head"><span>PvP and log</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>public override Task OnStartAsync() =&gt; Server.World("arena").SetPvpAsync(true);
+
+public override Task OnPlayerDamageAsync(Player victim, Player? attacker, int amount)
+{
+    Server.Log($"{attacker?.Name ?? "?"} -&gt; {victim.Name}: {amount}");
+    return Task.CompletedTask;
+}</code></pre></div>
+          <p>The server checks the room, the distance (300 units) and a limit of 1,000 per second per attacker, but trusts the value the shooter reports.</p>
+          <p>32 weapons are mapped; others appear as empty hands. In the two-game trial, 40 damage on the clone took the target from 170 to 130.</p>
+          <p class="note">The clone’s visual shot (<code>fire</code> in the pose) exists in the code and in fake-game tests; no trial between two games is recorded. Aiming and jumping are not reproduced.</p>
         </section>
 
         <section class="doc-section" id="ui" data-title="Host: interface (UI)">
@@ -346,7 +464,7 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
           </tbody></table></div>
           <p class="note">Ids use 1 to 32 characters from <code>a-z0-9_-</code>. The screen definition must fit in 3,072 bytes of JSON. If the host restarts, open screens are cleared.</p>
           <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Player input is not trusted</strong><p>The server drops events that do not match an open screen, but <code>e.Value</code> and clicks come from the player’s computer. Check balance, permission and distance in the script.</p></div></div>
-          <p>Requires <code>vita_bridge.py --engine-teleport</code> on v7, Windows, and the game windowed or borderless. <code>VITA_UI=0</code> turns it off. Specific errors: <code>ui_unavailable</code>, <code>ui_failed</code>, <code>limit</code>. The overlay was tested without the game; not yet over GTA VI with mouse and keyboard.</p>
+          <p>Requires <code>vita_bridge.py --engine-teleport</code> on v7 or v8, Windows, and the game windowed or borderless. <code>VITA_UI=0</code> turns it off. Specific errors: <code>ui_unavailable</code>, <code>ui_failed</code>, <code>limit</code>. The overlay was tested without the game; not yet over GTA VI with mouse and keyboard.</p>
           <div class="end-links"><a href="../../gamemodes/csharp/UiDemo/UiDemo.cs">Full example: UiDemo</a></div>
         </section>
 
@@ -367,7 +485,7 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
     var result = await player.CallNativeAsync(hash, NativeArg.Entity(entity));
     return result.AsInt;
 }</code></pre></div>
-          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Can crash the game</strong><p>The signature is not checked. The generic call has never run in the game, and the link between these hashes and those used by the bytecode has not been demonstrated.</p></div></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Can crash the game</strong><p>The signature is not checked. Natives that depend on the script thread also crash it: <code>PAUSE_CLOCK</code> did so in a trial and is now refused with <code>needs_script_thread</code>; others may exist. The generic call has never run in the game, and the link between these hashes and those used by the bytecode has not been demonstrated.</p></div></div>
           <div class="end-links"><a href="./natives.en.html">Open the native reference</a></div>
         </section>
 
@@ -390,8 +508,11 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
             <tr><td><code>game_timeout</code></td><td>Executor</td><td>No confirmation; may run later</td></tr>
             <tr><td><code>invalid_handle</code>, <code>wrong_entity_type</code></td><td>Executor</td><td>Entity no longer exists or has another type</td></tr>
             <tr><td><code>limit</code>, <code>occupied</code></td><td>Executor</td><td>Entity limit, or seat or vehicle occupied</td></tr>
-            <tr><td><code>unknown_model</code>, <code>model_not_loaded</code></td><td>Executor</td><td>Unknown or unavailable model</td></tr>
+            <tr><td><code>unknown_model</code>, <code>wrong_model_type</code></td><td>Executor</td><td>Unknown model, or one of another type (ped or vehicle)</td></tr>
             <tr><td><code>no_local_player</code>, <code>unknown_native</code></td><td>Executor</td><td>Ped not found or hash not in the table</td></tr>
+            <tr><td><code>needs_script_thread</code></td><td>Executor</td><td>Native refused: it only works in a script thread</td></tr>
+            <tr><td><code>unknown_entity</code>, <code>limit</code></td><td>Server</td><td>World: no such entity, or 256 in the room</td></tr>
+            <tr><td><code>invalid_time</code>, <code>invalid_model</code>, <code>invalid_position</code>, <code>invalid_task</code>, <code>invalid_area</code></td><td>Server</td><td>World: value out of bounds; there is one <code>invalid_</code> code per kind of value</td></tr>
             <tr><td><code>unknown_element</code></td><td>Host or executor</td><td>UI element missing or of another type</td></tr>
             <tr><td><code>ui_unavailable</code>, <code>ui_failed</code></td><td>Executor</td><td>Overlay unavailable or failed</td></tr>
             <tr><td><code>result_too_large</code>, <code>adapter_error</code></td><td>Executor</td><td>Response too large or internal error</td></tr>
@@ -446,8 +567,26 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
           <div class="code-block"><div class="code-head"><span>Client → server, after ready</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>{"type":"game_result","id":7,"ok":true,"error":"","value":null}</code></pre></div>
           <p>Up to 64 operations, each with 1 to 32 characters from <code>a-z_.</code>. The response message is up to 4,096 bytes, and <code>error</code> up to 64. Responses from another player, repeated or late are ignored. <code>ok</code> is the client's confirmation, not proof.</p>
           <div class="code-block"><div class="code-head"><span>Client → server, after ready</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>{"type":"ui_event","screen":"garage","element":"fechar","kind":"click","value":""}</code></pre></div>
-          <p>Clicks, submissions and closings arrive as <code>ui_event</code>, accepted only on v7. See <a href="#ui">Interface</a>.</p>
-          <p class="note">A v7 <code>pose</code> may include <code>vehicle</code>, relayed to other v7 clients. That data does not appear in <code>Player.Pose</code> in C# and does not depend on vehicles created by commands.</p>
+          <p>Clicks, submissions and closings arrive as <code>ui_event</code>, accepted on v7 and v8. See <a href="#ui">Interface</a>.</p>
+          <p class="note">A v7 <code>pose</code> may include <code>vehicle</code>, relayed to other v7 or v8 clients. That data does not appear in <code>Player.Pose</code> in C# and does not depend on vehicles created by commands.</p>
+        </section>
+
+        <section class="doc-section" id="protocolo-v8" data-title="Protocol v8">
+          <div class="section-kicker">PERSISTENT HOST</div>
+          <h2>Protocol v8 for clients</h2>
+          <p>v8 adds the room’s world to v7. The join accepts <code>identity</code> (64 hexadecimal digits, optional) and the pose accepts <code>weapon</code> and <code>fire</code>. Only clients that announce <code>entity.sync</code> become owners.</p>
+          <div class="table-wrap"><table><thead><tr><th>Message</th><th>Direction</th><th>Content</th></tr></thead><tbody>
+            <tr><td><code>world</code></td><td>server → client</td><td><code>revision</code>, <code>settings</code> and <code>ambient_host</code>; sent at the start and on each change</td></tr>
+            <tr><td><code>entities</code></td><td>server → client</td><td><code>upsert</code> (full), <code>state</code> (position) and <code>remove</code> (ids)</td></tr>
+            <tr><td><code>area_clear</code>, <code>ambient_ack</code></td><td>server → client</td><td>one-off area clearing; ids of the accepted cars</td></tr>
+            <tr><td><code>player_damage</code></td><td>both</td><td>client: target <code>id</code> and <code>amount</code>; server: <code>from</code> and <code>amount</code></td></tr>
+            <tr><td><code>entity_state</code></td><td>client → server</td><td>up to 32 <code>states</code> from the owner, with <code>epoch</code>; an old epoch is ignored</td></tr>
+            <tr><td><code>entity_damage</code></td><td>client → server</td><td><code>id</code> and <code>amount</code> from 1 to 10,000, within 300 units</td></tr>
+            <tr><td><code>ambient</code></td><td>client → server</td><td>traffic host: <code>add</code> (up to 16) and <code>remove</code> (up to 32)</td></tr>
+          </tbody></table></div>
+          <div class="code-block"><div class="code-head"><span>Client → server, entity owner</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>{"type":"entity_state","states":[{"id":3,"epoch":1,"position":{"x":12,"y":0,"z":0},
+  "rotation":[0,0,0,1],"velocity":{"x":5,"y":0,"z":0}}]}</code></pre></div>
+          <p class="note">A malformed message ends the session with <code>invalid_message</code>; before <code>ready</code>, with <code>not_ready</code>. Ticks never go back. With <code>VITA_STREAM_RADIUS</code>, a v8 client sees distant players in the list without a position.</p>
         </section>
 
         <section class="doc-section" id="ciclo-de-vida" data-title="Runner: lifecycle">
@@ -482,7 +621,7 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
           <div class="table-wrap"><table><thead><tr><th>Field</th><th>Rule</th></tr></thead><tbody>
             <tr><td><code>RejectCode</code></td><td>Empty to accept. When used, it must match <code>[a-z][a-z0-9_]{0,31}</code> and is valid only on join.</td></tr>
             <tr><td><code>Logs</code></td><td>Up to 8 texts, each up to 256 UTF-8 bytes, without CR, LF or NUL.</td></tr>
-            <tr><td><code>Messages</code></td><td>Up to 8 <code>PlayerMessage(PlayerId, Text)</code> for active players in the room on v6 or v7. Text from 1 to 256 UTF-8 bytes, no control characters. Not valid in <code>PreJoinEvent</code>.</td></tr>
+            <tr><td><code>Messages</code></td><td>Up to 8 <code>PlayerMessage(PlayerId, Text)</code> for active players in the room on v6 or newer. Text from 1 to 256 UTF-8 bytes, no control characters. Not valid in <code>PreJoinEvent</code>.</td></tr>
           </tbody></table></div>
           <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Reason not sent to the client</strong><p>The internal rejection code stays in the server logs. The client only receives <code>join_denied</code>.</p></div></div>
         </section>
@@ -547,11 +686,45 @@ public sealed class Visits : IAsyncGamemode
             <tr><td><code>VITA_COMMAND_TIMEOUT_MS</code></td><td><code>10000</code></td><td>Host: integer from 100 to 60000</td></tr>
             <tr><td><code>VITA_POSE_POLICY</code></td><td><code>off</code></td><td><code>off</code>, <code>report</code> or <code>enforce</code></td></tr>
             <tr><td><code>VITA_MAX_SPEED</code></td><td><code>120</code></td><td>1 to 2000 units per second</td></tr>
+            <tr><td><code>VITA_WORLD_FILE</code></td><td>—</td><td>JSON file with the rooms’ initial <a href="#mundo-compartilhado">world</a></td></tr>
+            <tr><td><code>VITA_STREAM_RADIUS</code></td><td><code>0</code></td><td>0 turns it off, or 50 to 20000 units</td></tr>
+            <tr><td><code>VITA_SCRIPT_MEMORY_MB</code></td><td><code>1024</code></td><td>Windows: memory of the script and the processes it starts; 0 turns it off</td></tr>
+            <tr><td><code>VITA_SCRIPT_CPU_PERCENT</code></td><td>off</td><td>Windows: 1 to 100</td></tr>
             <tr><td><code>VITA_CSHARP_MODE</code></td><td><code>private</code></td><td>Runner: <code>private</code> or <code>freeroam</code></td></tr>
             <tr><td><code>VITA_FREEROAM_MAX_PLAYERS</code></td><td><code>16</code></td><td>Runner: integer from 1 to 32</td></tr>
             <tr><td><code>VITA_CSHARP_CALLBACK_TIMEOUT_MS</code></td><td><code>1500</code></td><td>Runner: integer from 100 to 1800</td></tr>
           </tbody></table></div>
           <p>In a Runner script, use <code>GamemodeConfiguration.ReadInt</code> or <code>ReadChoice</code> to validate environment values. Game settings and the airport point belong to the server, not the gamemode.</p>
+        </section>
+
+        <section class="doc-section" id="contas-operacao" data-title="Accounts and operation">
+          <div class="section-kicker">OPERATION</div>
+          <h2>Accounts and operation</h2>
+          <p>The player only types a nickname. The secret stays in <code>%APPDATA%\VITA\identity</code>; each server receives a value derived from its own address and stores only the hash.</p>
+          <div class="table-wrap"><table><thead><tr><th>Variable</th><th>Default</th><th>Values</th></tr></thead><tbody>
+            <tr><td><code>VITA_ACCOUNTS</code></td><td><code>off</code> (<code>optional</code> if open)</td><td><code>optional</code>: the first to use a nickname owns it; <code>required</code>: no guests</td></tr>
+            <tr><td><code>VITA_ROOMS_FILE</code></td><td>—</td><td><code>{"rooms":{"vip":{"token":"…"}}}</code>, 24 characters or more: that token only opens that room</td></tr>
+            <tr><td><code>VITA_ADMIN_TOKEN</code></td><td>—</td><td>24 characters or more; enables <code>/v1/admin/*</code> and <code>/v1/metrics</code></td></tr>
+            <tr><td><code>VITA_MAX_PER_IP</code>, <code>VITA_JOINS_PER_MINUTE</code></td><td><code>16</code>, <code>40</code></td><td>Per address; the server’s own PC is exempt</td></tr>
+            <tr><td><code>VITA_BACKUP_DIR</code>, <code>VITA_BACKUP_MINUTES</code>, <code>VITA_BACKUP_KEEP</code></td><td>—, <code>0</code>, <code>7</code></td><td>Consistent database copies while the server runs</td></tr>
+            <tr><td><code>VITA_TRUST_PROXY</code></td><td><code>0</code></td><td>1 accepts <code>X-Forwarded-For</code> from a proxy on this PC</td></tr>
+          </tbody></table></div>
+          <p>A join may be refused with <code>banned</code>, <code>name_taken</code>, <code>name_in_use</code>, <code>identity_required</code> or <code>too_many_names</code> (more than three nicknames on one secret). An owner who returns ends the old session with <code>replaced</code>.</p>
+          <div class="code-block"><div class="code-head"><span>PowerShell · administration on the server’s PC</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>.\scripts\Vita-Admin.ps1 players
+.\scripts\Vita-Admin.ps1 ban -Account Nick -Minutes 60 -Reason "spam"
+.\scripts\Vita-Admin.ps1 release -Account Nick
+.\scripts\Vita-Admin.ps1 backup
+.\scripts\Vita-Admin.ps1 metrics</code></pre></div>
+          <div class="code-block"><div class="code-head"><span>Data only for identified players</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>if (player.Identified)
+{
+    var store = Server.Storage("visits");
+    var saved = await store.GetAsync&lt;int&gt;(player.StorageKey);
+    await store.PutAsync(player.StorageKey, (saved?.Value ?? 0) + 1, saved?.Revision ?? 0);
+}</code></pre></div>
+          <p><strong>TLS:</strong> <code>vita-tls.exe</code> accepts <code>wss://</code> and talks to the server on <code>127.0.0.1</code>; it needs a domain, a certificate and <code>VITA_TRUST_PROXY=1</code>. Without TLS the secret travels in the clear.</p>
+          <p><strong>Updates:</strong> <code>scripts/Update-VitaServer.ps1</code> checks the SHA-256 and rolls back if the new server does not respond. There is no digital signature.</p>
+          <p><strong>Script limits:</strong> a script that runs out of memory exits and is restarted; the server keeps running. This contains leaks, not attacks.</p>
+          <p><strong>Measured load:</strong> 128 fake clients in 4 rooms on one machine, with no tick above 50 ms and a p95 of 160 ms. This does not represent real games.</p>
         </section>
 
         <section class="doc-section" id="exemplo-freeroam" data-title="FreeRoam example">
@@ -571,8 +744,8 @@ VITA_FREEROAM_MAX_PLAYERS=16</code></pre></div>
           <div class="code-block"><div class="code-head"><span>PowerShell · full validation</span><button type="button" class="copy-button" aria-label="Copy command">Copy</button></div><pre><code>dotnet publish gamemodes/csharp/Sandbox/Sandbox.csproj -c Release
 dotnet publish gamemodes/csharp/PrivateLobby/PrivateLobby.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-Vita.ps1</code></pre></div>
-          <p>The host is covered by <a href="../../tests/gamemodes/script-host.test.mjs">script-host.test.mjs</a>: memory, timers, storage, admission, command correlation, deadline, restart and pose policy. The executor is covered by <a href="../../tests/bridge/test_engine_api.py">test_engine_api.py</a> with a fake game, and its link to the bridge by <a href="../../tests/bridge/test_commands.py">test_commands.py</a>; both run with <code>python -m unittest</code>. For the Runner, see <a href="../csharp-gamemodes.md">the technical guide</a> (in Portuguese).</p>
-          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>What the tests do not cover</strong><p>No automated test uses GTA VI; the live trial was manual, with one client. Natives in the game, lethal damage and load were not verified. Dated results are in <a href="../validation.md">validation.md</a> (in Portuguese).</p></div></div>
+          <p>The host is covered by <a href="../../tests/gamemodes/script-host.test.mjs">script-host.test.mjs</a>: memory, timers, storage, admission, command correlation, deadline, restart and pose policy. The v8 world is covered by <a href="../../tests/conformance/shared-world.test.mjs">shared-world.test.mjs</a> and <a href="../../tests/bridge/test_world_sync.py">test_world_sync.py</a>. The executor is covered by <a href="../../tests/bridge/test_engine_api.py">test_engine_api.py</a> with a fake game, and its link to the bridge by <a href="../../tests/bridge/test_commands.py">test_commands.py</a>; both run with <code>python -m unittest</code>. For the Runner, see <a href="../csharp-gamemodes.md">the technical guide</a> (in Portuguese).</p>
+          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>What the tests do not cover</strong><p>No automated test uses GTA VI; live trials were manual, with up to two games on one PC. One session with idle characters lasted 58 minutes without a crash. Two machines, a real network, Linux, natives from C# and the complete launcher with the game were not verified. Dated results are in <a href="../validation.md">validation.md</a> (in Portuguese).</p></div></div>
         </section>
 
         <section class="doc-section" id="ativar" data-title="Enable on the server">
@@ -584,12 +757,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-Vita.ps1</code>
 VITA_CSHARP_ASSEMBLY=D:\VITA\out-local\my-mode\MyMode.dll
 VITA_COMMAND_TIMEOUT_MS=10000
 VITA_POSE_POLICY=report</code></pre></div>
-          <p>Restart the server. Every <code>VITA_</code> variable in the file reaches the script, except the token; the environment wins over the file.</p>
+          <p>Restart the server. Every <code>VITA_</code> variable in the file reaches the script, except the tokens; the environment wins over the file.</p>
           <p>Check <code>/v1/status</code>: <code>script_host</code> shows <code>running</code>, <code>down</code> or <code>none</code>, and <code>network.pose_policy</code> shows the policy. <code>running</code> means the process is active; .NET may still be starting, and the first join may fail with <code>gamemode_unavailable</code>.</p>
           <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Trial isolation</strong><p>Before starting a trial, use a copy of the <code>artifacts/server</code> folder with another port and <code>VITA_STORAGE=memory</code>. A gamemode does not replace confirming the game state before <code>ready</code>.</p></div></div>
         </section>
 
-        <div class="end-links"><a href="../csharp-host-api.md">Persistent API in Markdown (Portuguese)</a><a href="../csharp-gamemodes.md">Runner contract in Markdown (Portuguese)</a><a href="../reports/csharp-ai-report.md">Implementation and test report (Portuguese)</a></div>
+        <div class="end-links"><a href="../shared-world.md">Shared world in Markdown (Portuguese)</a><a href="../csharp-host-api.md">Persistent API in Markdown (Portuguese)</a><a href="../csharp-gamemodes.md">Runner contract in Markdown (Portuguese)</a><a href="../reports/csharp-ai-report.md">Implementation and test report (Portuguese)</a></div>
       </article>
       <footer class="page-footer"><span>VITA Docs · local prototype documentation</span><span>Does not represent a working GTA VI integration</span></footer>
     </main>
@@ -597,6 +770,7 @@ VITA_POSE_POLICY=report</code></pre></div>
     <aside class="toc" aria-label="On this page">
       <div class="toc-inner"><p>ON THIS PAGE</p><nav id="toc-links">
         <a href="#visao-geral">Overview</a>
+        <a href="#novidades">What’s new</a>
         <a href="#escolher-modo">Choose a model</a>
         <a href="#inicio-rapido">Quick start</a>
         <a href="#primeiro-script">First script</a>
@@ -606,12 +780,16 @@ VITA_POSE_POLICY=report</code></pre></div>
         <a href="#operacoes">Game operations</a>
         <a href="#conectar-jogo">Connect a game</a>
         <a href="#npcs-veiculos">NPCs and vehicles</a>
+        <a href="#mundo-compartilhado">Shared world</a>
+        <a href="#entidades-sala">Room entities</a>
+        <a href="#combate">Combat</a>
         <a href="#ui">Interface (UI)</a>
         <a href="#natives">Natives</a>
         <a href="#erros">Command errors</a>
         <a href="#host-armazenamento">Storage</a>
         <a href="#politica-pose">Pose policy</a>
         <a href="#protocolo-v7">Protocol v7</a>
+        <a href="#protocolo-v8">Protocol v8</a>
         <a href="#ciclo-de-vida">Runner: lifecycle</a>
         <a href="#eventos">Runner: typed events</a>
         <a href="#resultados">Runner: results and rejection</a>
@@ -619,10 +797,11 @@ VITA_POSE_POLICY=report</code></pre></div>
         <a href="#assincrono">Runner: async and timers</a>
         <a href="#logs">Runner: logs</a>
         <a href="#configuracao">Configuration</a>
+        <a href="#contas-operacao">Accounts and operation</a>
         <a href="#exemplo-freeroam">FreeRoam example</a>
         <a href="#compilar-testar">Build and test</a>
         <a href="#ativar">Enable on the server</a>
-      </nav><div class="toc-source"><span>SOURCES</span><a href="../../gamemodes/csharp/Host/Api.cs">Host API ↗</a><a href="../../gamemodes/csharp/Sandbox/Sandbox.cs">Sandbox example ↗</a><a href="../../gamemodes/csharp/Runner/Api.cs">Runner API ↗</a></div></div>
+      </nav><div class="toc-source"><span>SOURCES</span><a href="../../gamemodes/csharp/Host/Api.cs">Host API ↗</a><a href="../../gamemodes/csharp/Host/World.cs">World API ↗</a><a href="../../gamemodes/csharp/Sandbox/Sandbox.cs">Sandbox example ↗</a><a href="../../gamemodes/csharp/Runner/Api.cs">Runner API ↗</a></div></div>
     </aside>
   </div>
   <div class="mobile-backdrop" id="mobile-backdrop" hidden></div>

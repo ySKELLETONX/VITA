@@ -197,6 +197,9 @@ Variáveis de ambiente prevalecem sobre o arquivo. Nunca publique o `vita-server
 | `VITA_STORAGE` | `sqlite` | `memory` se perde quando o servidor para |
 | `VITA_COMMAND_TIMEOUT_MS` | `10000` | Prazo de cada comando de jogo (100 a 60000) |
 | `VITA_POSE_POLICY` | `off` | `report` avisa o script; `enforce` também recusa a pose |
+| `VITA_WORLD_FILE` | — | JSON com o mundo inicial das salas |
+| `VITA_ACCOUNTS` | `off` (`optional` se aberto) | Dono do nickname: `off`, `optional` ou `required` |
+| `VITA_SCRIPT_MEMORY_MB` | `1024` | Memória do script no Windows; 0 desliga |
 
 ## Resumo da API
 
@@ -209,6 +212,8 @@ Variáveis de ambiente prevalecem sobre o arquivo. Nunca publique o `vita-server
 | `OnCapabilitiesAsync` | O cliente anunciou suas operações |
 | `OnPoseViolationAsync` | Pose implausível (`VITA_POSE_POLICY`) |
 | `OnUiEventAsync` | Clique, texto ou fechamento em uma tela |
+| `OnEntityEventAsync` | Algo aconteceu a uma entidade da sala |
+| `OnPlayerDamageAsync` | Um jogador feriu outro (sala com PvP) |
 
 | Necessidade | Use |
 | --- | --- |
@@ -218,8 +223,30 @@ Variáveis de ambiente prevalecem sobre o arquivo. Nunca publique o `vita-server
 | Armazenamento | `Server.Storage(scope).GetAsync` / `PutAsync` |
 | Tela | `player.Ui.ShowAsync`, `NotifyAsync` ([UiDemo](../../gamemodes/csharp/UiDemo/UiDemo.cs)) |
 | Jogo | `TeleportAsync`, `CreateNpcAsync`, `CreateVehicleAsync`, `SetHealthAsync` |
+| Mundo da sala | `Server.World(room)`: hora, clima, tráfego, polícia, PvP, NPCs, veículos e objetos (clientes v8) |
+| Consultar o mundo | `world.GetSettingsAsync()`, `GetTimeAsync()`, `GetEntitiesAsync()` e `world.Entity(id).GetStateAsync()` |
+| Nickname comprovado | `player.Identified`, `player.StorageKey` ([Characters](../../gamemodes/csharp/Characters/Characters.cs)) |
 
-Antes de um comando de jogo, confira `player.Supports("npc.create")` e capture `CommandException`. NPCs e veículos existem só no jogo daquele jogador. A ponte grava mensagens no próprio log; para mostrar texto na tela, use `player.Ui`. Não bloqueie a thread (`Thread.Sleep`, `.Result`): isso para o script inteiro. Trate texto da UI e poses como entrada não confiável.
+Antes de um comando de jogo, confira `player.Supports("npc.create")` e capture `CommandException`. NPCs e veículos criados pelo `Player` existem só no jogo dele; para os que todos veem, use `Server.World`. A ponte grava mensagens no próprio log; para mostrar texto na tela, use `player.Ui`. Não bloqueie a thread (`Thread.Sleep`, `.Result`): isso para o script inteiro. Trate texto da UI e poses como entrada não confiável.
+
+## Mundo compartilhado (protocolo v8)
+
+O que o script define vale para todos os clientes v8 da sala, inclusive quem entra depois. Clientes v7 não veem nada disso, e o servidor não verifica se o jogo aplicou.
+
+```csharp
+public override async Task OnPlayerJoinedAsync(Player player)
+{
+    var world = Server.World(player.Room);
+    await world.SetTimeAsync(RoomTime.At(18, 30, scale: 60));
+    await world.SetWeatherAsync("fog", TimeSpan.FromSeconds(20));
+    await world.SetPoliceAsync(new Police(PoliceMode.Off));
+    while (player.Pose is null && player.Connected) await Task.Delay(200);
+    if (player.Pose is { } here)
+        await world.CreateVehicleAsync(GameHash.Model("akane"), here with { X = here.X + 6 });
+}
+```
+
+Capture `CommandException` como nos outros comandos. Exemplo executado com dois jogos no mesmo PC em 30/11/2026: [WorldDemo](../../gamemodes/csharp/WorldDemo/WorldDemo.cs). Limites, evidências e operação do servidor: [mundo compartilhado](../shared-world.md).
 
 ## Alternativa em JavaScript
 
@@ -267,10 +294,12 @@ Cada callback é um processo novo com prazo de 2 s, então variáveis não persi
 | `gamemode_unavailable` | O script falhou, ainda está iniciando ou passou de 2 s. Leia a janela do servidor e tente após `script host started` |
 | `join_denied` | O script recusou o ingresso, ou `OnPreJoinAsync` lançou exceção |
 | `not_delivered` | O cliente usa o protocolo v4 ou v5, sem mensagens |
+| `name_taken` / `banned` | O nickname tem outro dono, ou há banimento (`Vita-Admin.ps1 release` / `unban`) |
+| `wrong_model_type` | O modelo não é de ped ou de veículo, conforme o comando |
 | `unsupported` | O cliente não anunciou a operação, ou a ponte não permite aquele valor |
 | `timeout` | Resultado desconhecido: o comando pode ter rodado. Um teleporte distante leva cerca de 25 s |
 | `dotnet was not found on PATH` | Instale o .NET 8 ou defina `VITA_DOTNET` com o caminho completo do `dotnet.exe` |
 | `VITA_JOIN_TOKEN must contain at least 24 characters` | Defina um token maior |
 | O script não muda | Pare o servidor, publique e inicie de novo |
 
-Este exemplo foi executado em 29/11/2026 no Windows, com servidor real e clientes falsos. Isso não demonstra funcionamento dentro do jogo.
+O HelloVita foi executado em 29/11/2026 no Windows, com servidor real e clientes falsos. Isso não demonstra funcionamento dentro do jogo.

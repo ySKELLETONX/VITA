@@ -14,18 +14,21 @@ window.VITA_INFO = {
       ["OnRespawnAsync(Player player, long sequence, uint spawnEpoch)", "Task", "server", ["Respawn confirmado pelo servidor.", "Respawn confirmed by the server.", "Возрождение подтверждено сервером."]],
       ["OnPoseViolationAsync(Player player, PoseViolation violation)", "Task", "server", ["Pose implausível; depende de VITA_POSE_POLICY.", "Implausible pose; depends on VITA_POSE_POLICY.", "Неправдоподобная позиция; зависит от VITA_POSE_POLICY."]],
       ["OnCapabilitiesAsync(Player player)", "Task", "server", ["O cliente anunciou ou alterou suas operações.", "The client announced or changed its operations.", "Клиент объявил или изменил свои операции."]],
-      ["OnUiEventAsync(Player player, UiEvent e)", "Task", "sim", ["Evento de uma tela aberta: clique, envio ou fechamento. O valor vem do computador do jogador: valide.", "Event from an open screen: click, submit or close. The value comes from the player's computer: validate it.", "Событие открытого экрана: щелчок, отправка или закрытие. Значение приходит с компьютера игрока: проверяйте его."]]
+      ["OnUiEventAsync(Player player, UiEvent e)", "Task", "sim", ["Evento de uma tela aberta: clique, envio ou fechamento. O valor vem do computador do jogador: valide.", "Event from an open screen: click, submit or close. The value comes from the player's computer: validate it.", "Событие открытого экрана: щелчок, отправка или закрытие. Значение приходит с компьютера игрока: проверяйте его."]],
+      ["OnEntityEventAsync(EntityEvent e)", "Task", "live", ["Entidade da sala: created, deleted, died, damaged, task_done ou owner_changed.", "Room entity: created, deleted, died, damaged, task_done or owner_changed.", "Объект комнаты: created, deleted, died, damaged, task_done или owner_changed."]],
+      ["OnPlayerDamageAsync(Player victim, Player? attacker, int amount)", "Task", "server", ["Um jogador feriu outro, em sala com PvP. O valor vem de quem atira.", "A player hurt another one, in a room with PvP. The value comes from the shooter.", "Игрок ранил другого, в комнате с PvP. Значение сообщает стреляющий."]]
     ] },
     { ns: "Server", items: [
       ["Players", "IReadOnlyCollection<Player>", "server", ["Jogadores ativos conhecidos pelo host.", "Active players known to the host.", "Активные игроки, известные хосту."]],
       ["Find(string playerId)", "Player?", "server", ["Jogador pelo identificador, ou null.", "Player by identifier, or null.", "Игрок по идентификатору или null."]],
       ["InRoom(string room)", "IEnumerable<Player>", "server", ["Jogadores de uma sala.", "Players in a room.", "Игроки комнаты."]],
       ["BroadcastAsync(string room, string text)", "Task", "server", ["Mensagem à sala; ignora falhas individuais de entrega.", "Message to the room; ignores individual delivery failures.", "Сообщение комнате; отдельные ошибки доставки игнорируются."]],
+      ["World(string room)", "RoomWorld", "server", ["Mundo compartilhado da sala, para clientes v8.", "The room's shared world, for v8 clients.", "Общий мир комнаты, для клиентов v8."]],
       ["Log(string text)", "void", "server", ["Linha no log do servidor, até 1.000 caracteres.", "Line in the server log, up to 1,000 characters.", "Строка в логе сервера, до 1000 символов."]],
       ["Every(TimeSpan period, Func<Task> callback)", "IDisposable", "server", ["Timer repetido; mínimo de 10 ms.", "Repeating timer; 10 ms minimum.", "Повторяющийся таймер; минимум 10 мс."]],
       ["After(TimeSpan delay, Func<Task> callback)", "IDisposable", "server", ["Timer único; mínimo de 10 ms.", "One-shot timer; 10 ms minimum.", "Однократный таймер; минимум 10 мс."]],
       ["Storage(string scope)", "StorageApi", "server", ["Armazenamento do escopo.", "Storage for the scope.", "Хранилище указанной области."]],
-      ["IsStorageDurable", "bool", "server", ["Verdadeiro apenas com PostgreSQL.", "True only with PostgreSQL.", "Истинно только с PostgreSQL."]]
+      ["IsStorageDurable", "bool", "server", ["Verdadeiro apenas com SQLite.", "True only with SQLite.", "Истинно только с SQLite."]]
     ] },
     { ns: "Storage", items: [
       ["GetAsync<T>(string key)", "Task<StoredValue<T>?>", "server", ["Valor e revisão, ou null.", "Value and revision, or null.", "Значение и ревизия или null."]],
@@ -33,6 +36,8 @@ window.VITA_INFO = {
     ] },
     { ns: "Player", items: [
       ["Pose", "Pose?", "server", ["Última pose aceita, a 5 Hz; informada pelo cliente.", "Last accepted pose, at 5 Hz; reported by the client.", "Последняя принятая позиция, 5 раз в секунду; сообщает клиент."]],
+      ["Identified", "bool", "server", ["Provou ser dono do nickname (VITA_ACCOUNTS).", "Proved to own the nickname (VITA_ACCOUNTS).", "Подтвердил владение никнеймом (VITA_ACCOUNTS)."]],
+      ["StorageKey", "string", "server", ["Chave de armazenamento estável do nickname.", "Stable storage key of the nickname.", "Постоянный ключ хранилища для никнейма."]],
       ["Supports(string operation)", "bool", "server", ["O cliente anunciou a operação.", "The client announced the operation.", "Клиент объявил операцию."]],
       ["SendMessageAsync(string text)", "Task", "server", ["Mensagem a clientes v6 ou v7; 1 a 256 bytes UTF-8.", "Message to v6 or v7 clients; 1 to 256 UTF-8 bytes.", "Сообщение клиентам v6 или v7; 1–256 байт UTF-8."]],
       ["KickAsync()", "Task", "server", ["Encerra a sessão.", "Ends the session.", "Завершает сессию."]],
@@ -42,15 +47,52 @@ window.VITA_INFO = {
       ["SetHealthAsync(int health)", "Task", "live", ["Define a vida, 0 a 100.000. Vida 0 exige --allow-unverified.", "Sets health, 0 to 100,000. Health 0 requires --allow-unverified.", "Задаёт здоровье, 0–100 000. Для 0 нужен --allow-unverified."], "player.set_health"],
       ["DamageAsync(int amount)", "Task", "live", ["Aplica dano, 1 a 100.000. Dano letal exige --allow-unverified.", "Applies damage, 1 to 100,000. Lethal damage requires --allow-unverified.", "Наносит урон, 1–100 000. Для смертельного нужен --allow-unverified."], "player.damage"],
       ["GetMissionsAsync()", "Task<MissionState>", "live", ["Hashes de conteúdo e telemetria ativos; somente leitura.", "Active content and telemetry hashes; read-only.", "Хеши активного контента и телеметрии; только чтение."], "mission.state"],
-      ["CreateNpcAsync(Pose at, uint? model = null)", "Task<Npc>", "live", ["Cria um NPC só no jogo deste jogador, com o modelo do próprio jogador.", "Creates an NPC only in this player's game, with the player's own model.", "Создаёт NPC только в игре этого игрока, с его собственной моделью."], "npc.create"],
-      ["CreateVehicleAsync(ulong modelHash, Pose at)", "Task<Vehicle>", "live", ["Cria um veículo; o modelo precisa já existir perto do jogador.", "Creates a vehicle; the model must already exist near the player.", "Создаёт транспорт; модель уже должна быть рядом с игроком."], "vehicle.create"],
+      ["CreateNpcAsync(Pose at, ulong? model = null)", "Task<Npc>", "live", ["Cria um NPC só no jogo deste jogador; sem modelo, usa o do próprio jogador.", "Creates an NPC only in this player's game; with no model, the player's own.", "Создаёт NPC только в игре этого игрока; без модели — модель самого игрока."], "npc.create"],
+      ["CreateVehicleAsync(ulong modelHash, Pose at)", "Task<Vehicle>", "live", ["Cria um veículo de qualquer modelo.", "Creates a vehicle of any model.", "Создаёт транспорт любой модели."], "vehicle.create"],
       ["CallNativeAsync(ulong hash, params object[] args)", "Task<NativeResult>", "none", ["Chama uma native pelo hash. Exige --allow-natives e pode derrubar o jogo.", "Calls a native by hash. Requires --allow-natives and can crash the game.", "Вызывает натив по хешу. Нужен --allow-natives; может обрушить игру."], "native.call"]
     ] },
     { ns: "Npc", items: [
       ["GoToAsync(Vector3 to, float speed = 1)", "Task", "live", ["Linha reta; velocidade de 0,5 a 3.", "Straight line; speed 0.5 to 3.", "По прямой; скорость 0,5–3."], "npc.go_to"],
       ["StandStillAsync()", "Task", "live", ["Para o NPC.", "Stops the NPC.", "Останавливает NPC."], "npc.stand"],
       ["SetHeadingAsync(float degrees)", "Task", "part", ["Direção em graus, −360 a 360. O C# devolveu ok, mas a direção não foi medida.", "Heading in degrees, −360 to 360. C# returned ok, but the heading was not measured.", "Направление в градусах, −360–360. C# вернул ok, но направление не измерено."], "npc.heading"],
-      ["DamageAsync(int amount)", "Task", "live", ["Aplica dano. Dano letal exige --allow-unverified.", "Applies damage. Lethal damage requires --allow-unverified.", "Наносит урон. Для смертельного нужен --allow-unverified."], "npc.damage"]
+      ["DamageAsync(int amount)", "Task", "live", ["Aplica dano. Dano letal exige --allow-unverified.", "Applies damage. Lethal damage requires --allow-unverified.", "Наносит урон. Для смертельного нужен --allow-unverified."], "npc.damage"],
+      ["GiveWeaponsAsync(string collection)", "Task", "part", ["Dá ao NPC uma coleção de armas do jogo. Executado no jogo, fora do C#.", "Gives the NPC one of the game's weapon collections. Run in the game, outside C#.", "Выдаёт NPC набор оружия игры. Выполнено в игре, вне C#."], "npc.weapon"]
+    ] },
+    { ns: "RoomWorld", items: [
+      ["SetTimeAsync(RoomTime? time)", "Task", "live", ["Relógio da sala; null devolve ao jogo. Mesmo relógio em dois jogos.", "The room's clock; null returns it to the game. Same clock in two games.", "Часы комнаты; null возвращает их игре. Одинаковы в двух играх."]],
+      ["GetTimeAsync()", "Task<RoomTime?>", "server", ["Relógio da sala no servidor.", "The room's clock on the server.", "Часы комнаты на сервере."]],
+      ["GetSettingsAsync()", "Task<JsonElement>", "server", ["Todos os ajustes da sala.", "All of the room's settings.", "Все настройки комнаты."]],
+      ["SetWeatherAsync(string? type, TimeSpan transition = default)", "Task", "live", ["Clima da sala, pelo nome. Mesmo clima em dois jogos.", "The room's weather, by name. Same weather in two games.", "Погода комнаты, по имени. Одинакова в двух играх."]],
+      ["SetWindAsync(Wind? wind)", "Task", "part", ["Vento. No jogo, fora do C#: pedidos 10 e 3, lidos 10,0 e 3,0.", "Wind. In the game, outside C#: 10 and 3 requested, 10.0 and 3.0 read back.", "Ветер. В игре, вне C#: запрошено 10 и 3, прочитано 10,0 и 3,0."]],
+      ["SetTrafficAsync(Traffic? traffic)", "Task", "live", ["Tráfego: ligado, densidade, estacionados e compartilhado. O modo compartilhado rodou com dois jogos, fora do WorldDemo.", "Traffic: on, density, parked and shared. Shared mode ran with two games, outside WorldDemo.", "Трафик: включение, плотность, парковка, общий режим. Общий режим работал в двух играх, вне WorldDemo."]],
+      ["SetPedestriansAsync(Pedestrians? p)", "Task", "live", ["Densidade de pedestres e de cenários, 0 a 1.", "Density of pedestrians and scenarios, 0 to 1.", "Плотность пешеходов и сценариев, 0–1."]],
+      ["SetPoliceAsync(Police? police)", "Task", "live", ["Política de procurado. Por C#, só Off foi executado; Capped rodou fora dele.", "Wanted policy. From C#, only Off was run; Capped ran outside it.", "Политика розыска. Из C# выполнен только Off; Capped — вне его."]],
+      ["SetPvpAsync(bool? enabled)", "Task", "part", ["Dano entre jogadores, desligado por padrão. Executado no jogo, fora do C#.", "Damage between players, off by default. Run in the game, outside C#.", "Урон между игроками, по умолчанию выключен. Выполнено в игре, вне C#."]],
+      ["SetHiddenObjectsAsync(params HiddenObject[] objects)", "Task", "part", ["Oculta até 64 objetos do mapa. Executado em dois objetos, fora do C#.", "Hides up to 64 map objects. Run on two objects, outside C#.", "Скрывает до 64 объектов карты. Выполнено на двух объектах, вне C#."]],
+      ["ClearAreaAsync(Vector3 center, float radius, bool vehicles = true, bool pedestrians = true)", "Task<int>", "part", ["Remove ambiente num raio, uma vez. A varredura rodou no jogo; a chamada C#, com clientes falsos.", "Removes ambient entities in a radius, once. The sweep ran in the game; the C# call, with fake clients.", "Один раз убирает фоновые объекты в радиусе. Очистка выполнялась в игре, вызов C# — с имитацией клиентов."]],
+      ["CreateNpcAsync(Pose at, ulong? model = null, int health = 200, bool flees = false)", "Task<ServerEntity>", "live", ["NPC que todos veem; sem modelo, o do próprio personagem de cada cliente.", "An NPC everyone sees; with no model, each client's own character model.", "NPC, видимый всем; без модели — модель персонажа каждого клиента."]],
+      ["CreateVehicleAsync(ulong model, Pose at, int health = 1000)", "Task<ServerEntity>", "live", ["Veículo que todos veem.", "A vehicle everyone sees.", "Транспорт, видимый всем."]],
+      ["CreateObjectAsync(ulong model, Pose at, bool collision = true)", "Task<ServerEntity>", "live", ["Objeto que todos veem, sem física sincronizada.", "An object everyone sees, with no synchronized physics.", "Объект, видимый всем, без синхронизации физики."]],
+      ["Entity(long id)", "ServerEntity", "server", ["Referência a uma entidade pelo id.", "Reference to an entity by id.", "Ссылка на объект по id."]],
+      ["GetEntitiesAsync()", "Task<ServerEntity[]>", "server", ["Entidades da sala.", "The room's entities.", "Объекты комнаты."]]
+    ] },
+    { ns: "ServerEntity", items: [
+      ["GetStateAsync()", "Task<EntityState>", "server", ["Tipo, pose, vida, dono e se é tráfego de ambiente, como o servidor conhece.", "Kind, pose, health, owner and whether it is ambient traffic, as the server knows it.", "Тип, позиция, здоровье, владелец и признак фонового трафика по данным сервера."]],
+      ["MoveAsync(Pose to)", "Task", "live", ["Move para todos.", "Moves it for everyone.", "Перемещает для всех."]],
+      ["SetHealthAsync(int health)", "Task", "live", ["Vida de 0 a 100.000; 0 mata em todos os clientes.", "Health from 0 to 100,000; 0 kills it on every client.", "Здоровье 0–100 000; 0 убивает на всех клиентах."]],
+      ["DamageAsync(int amount)", "Task", "live", ["Dano de 1 a 10.000, descontado no servidor.", "Damage from 1 to 10,000, deducted on the server.", "Урон 1–10 000, вычитается на сервере."]],
+      ["StandAsync()", "Task", "part", ["Para o NPC ou o veículo. É a tarefa inicial.", "Stops the NPC or vehicle. It is the initial task.", "Останавливает NPC или транспорт. Это начальная задача."]],
+      ["GoToAsync(Vector3 to, float speed = 1)", "Task", "live", ["NPC vai em linha reta; velocidade de 0,5 a 3.", "The NPC goes in a straight line; speed from 0.5 to 3.", "NPC идёт по прямой; скорость 0,5–3."]],
+      ["TurnAsync(float degrees)", "Task", "none", ["Vira o NPC, −360 a 360 graus.", "Turns the NPC, −360 to 360 degrees.", "Поворачивает NPC, −360–360 градусов."]],
+      ["FollowAsync(Player player, float speed = 1)", "Task", "none", ["NPC segue um jogador.", "The NPC follows a player.", "NPC следует за игроком."]],
+      ["FleeAsync(Vector3 from, float speed = 2)", "Task", "part", ["NPC foge de um ponto. A mesma tarefa rodou pela reação de fuga, não por esta chamada.", "The NPC flees from a point. The same task ran through the flee reaction, not through this call.", "NPC убегает от точки. Та же задача выполнялась через реакцию бегства, а не этим вызовом."]],
+      ["DriveAsync(float speed = 12)", "Task", "live", ["O jogo do dono dirige o veículo sem destino; velocidade de 1 a 60.", "The owner's game drives the vehicle around; speed from 1 to 60.", "Игра владельца ездит на транспорте без цели; скорость 1–60."]],
+      ["SetVisibleAsync(bool visible)", "Task", "live", ["Mostra ou esconde.", "Shows or hides it.", "Показывает или скрывает."]],
+      ["SetCollisionAsync(bool collision)", "Task", "live", ["Liga ou desliga a colisão.", "Turns collision on or off.", "Включает или выключает столкновения."]],
+      ["SetFrozenAsync(bool frozen)", "Task", "none", ["Congela ou solta.", "Freezes or releases it.", "Замораживает или отпускает."]],
+      ["SetInvincibleAsync(bool invincible)", "Task", "server", ["O servidor deixa de descontar vida.", "The server stops deducting health.", "Сервер перестаёт вычитать здоровье."]],
+      ["SetFleesAsync(bool flees)", "Task", "server", ["O NPC passa a fugir de quem o fere.", "The NPC flees from whoever hurts it.", "NPC убегает от того, кто его ранил."]],
+      ["DeleteAsync()", "Task", "live", ["Remove para todos.", "Removes it for everyone.", "Удаляет для всех."]]
     ] },
     { ns: "Vehicle", items: [
       ["SeatOwnerAsync(int seat = 0)", "Task", "part", ["Senta o dono. Por C#, só o assento 0 foi executado; 3 a 15 exigem --allow-unverified.", "Seats the owner. From C#, only seat 0 was run; 3 to 15 require --allow-unverified.", "Сажает владельца. Из C# выполнено только место 0; для 3–15 нужен --allow-unverified."], "vehicle.seat"]
@@ -83,6 +125,32 @@ window.VITA_INFO = {
   // Equivalentes prováveis de GTA V/RDR2; o nome real nesta build é desconhecido.
   // ev: run = executada no jogo; part = resultado parcial; static = só análise estática.
   known: {
+    "04d21127c5ad3a60": { name: "SET_CLOCK_TIME", ev: "run", params: ["hour", "minute", "second", "notify"], api: "RoomWorld.SetTimeAsync", doc: "re",
+      text: ["Acerta o relógio do jogo: 21:15 e 9:40, conferidos por leitura.", "Sets the game clock: 21:15 and 9:40, checked by reading it back.", "Устанавливает игровые часы: 21:15 и 9:40, проверено чтением."] },
+    "6d40c881b2e5a6f3": { name: "PAUSE_CLOCK", ev: "run", params: ["toggle"], api: "RoomWorld.SetTimeAsync", doc: "re",
+      text: ["Derrubou o jogo fora de uma thread de script; native.call a recusa com needs_script_thread.", "Crashed the game outside a script thread; native.call refuses it with needs_script_thread.", "Обрушила игру вне потока скрипта; native.call отклоняет её с needs_script_thread."] },
+    "01f6a4a5a6e8b0e5": { name: "SET_WEATHER_TYPE", ev: "run", params: ["type", "persist", "apply", "transition", "seconds", "b5", "b6"], api: "RoomWorld.SetWeatherAsync", doc: "re",
+      text: ["Troca o clima na hora ou por transição; uma de 20 s terminou em 20 a 25 s.", "Changes the weather at once or by transition; a 20 s one finished in 20 to 25 s.", "Меняет погоду сразу или переходом; переход в 20 с завершился за 20–25 с."] },
+    "23fb56602ff3d27d": { name: "SET_WIND_SPEED", ev: "part", params: ["speed"], doc: "re",
+      text: ["A chamada roda, mas GET_WIND_SPEED não mudou com 0 e 10. O VITA ajusta a ficha do clima ativo em vez de chamá-la.", "The call runs, but GET_WIND_SPEED did not change with 0 and 10. VITA adjusts the active weather's record instead of calling it.", "Вызов выполняется, но GET_WIND_SPEED не изменилась при 0 и 10. VITA вместо неё меняет запись активной погоды."] },
+    "04c3bbd9f967b74c": { name: "CREATE_MODEL_HIDE", ev: "run", params: ["position", "radius", "model", "b3", "b4"], api: "RoomWorld.SetHiddenObjectsAsync", doc: "re",
+      text: ["Ocultou dois objetos do mapa, conferidos por leitura de visibilidade.", "Hid two map objects, checked by reading their visibility.", "Скрыла два объекта карты, проверено чтением видимости."] },
+    "8909dec5c0c7567a": { name: "REMOVE_MODEL_HIDE", ev: "run", params: ["position", "radius", "model", "b3"], api: "RoomWorld.SetHiddenObjectsAsync", doc: "re",
+      text: ["Devolveu a visibilidade dos dois objetos.", "Restored the visibility of both objects.", "Вернула видимость обоих объектов."] },
+    "d21824f5cab09d98": { name: "IS_MODEL_A_VEHICLE", ev: "run", params: ["model"], doc: "re",
+      text: ["Confere se o hash de modelo é de veículo.", "Checks whether the model hash is a vehicle.", "Проверяет, относится ли хеш модели к транспорту."] },
+    "338da2fb7665fb50": { name: "GIVE_WEAPON_COLLECTION_TO_PED", ev: "run", params: ["ped", "collection", "loadout"], api: "Npc.GiveWeaponsAsync", doc: "re",
+      text: ["Funciona em NPC e clone: 157 coleções lidas, 32 armas distintas. No jogador local não teve efeito.", "Works on NPCs and clones: 157 collections read, 32 distinct weapons. It had no effect on the local player.", "Работает на NPC и клонах: прочитано 157 наборов, 32 разных оружия. На локального игрока не подействовала."] },
+    "ab6883f352096d4d": { name: "SET_CURRENT_PED_WEAPON", ev: "run", params: ["ped", "weapon"], doc: "re",
+      text: ["Deixou o clone de mãos vazias; outras armas não foram registradas.", "Left the clone with empty hands; other weapons were not recorded.", "Оставила клона с пустыми руками; другое оружие не зафиксировано."] },
+    "fb1f984ef51bf79e": { name: "TASK_JUMP", ev: "part", params: ["ped"], doc: "re",
+      text: ["Rodou em NPC sem efeito: a altura não mudou.", "Ran on an NPC with no effect: the height did not change.", "Выполнена на NPC без эффекта: высота не изменилась."] },
+    "eaab194fb3a80d82": { name: "SHOOT_TRIGGER_AT_COORDS", ev: "part", params: ["ped", "target"], doc: "re",
+      text: ["Pôs IS_PED_SHOOTING em 1 num NPC armado; se fere é desconhecido.", "Set IS_PED_SHOOTING to 1 on an armed NPC; whether it hurts is unknown.", "Установила IS_PED_SHOOTING в 1 у вооружённого NPC; наносит ли урон — неизвестно."] },
+    "c6e004e4798b2ec7": { name: "SET_DISABLE_PLAYER_WANTED_LEVEL", ev: "part", params: ["ped", "toggle"], api: "RoomWorld.SetPoliceAsync", doc: "re",
+      text: ["Rodou, mas não segurou: o nível 3 voltou em 25 s.", "Ran, but did not hold: level 3 came back in 25 s.", "Выполнена, но не удержала: уровень 3 вернулся через 25 с."] },
+    "88c97e5e37d82c5f": { name: "RAISE_PLAYER_WANTED_LEVEL", ev: "part", params: ["ped", "level"], doc: "re",
+      text: ["Usada para testar o limite: com máximo 0, pedir 3 ficou em 0; com 2, pedir 5 ficou em 2.", "Used to test the cap: with maximum 0, asking for 3 stayed at 0; with 2, asking for 5 stayed at 2.", "Использована для проверки предела: при максимуме 0 запрос 3 остался 0; при 2 запрос 5 остался 2."] },
     "b0e190742894a84b": { name: "TASK_GO_STRAIGHT_TO_COORD", ev: "run", params: ["ped", "params"], api: "Npc.GoToAsync", doc: "re",
       text: ["O ped anda em linha reta. A estrutura tem destino, velocidade em +0x10, tempo em ms em +0x14, raio em +0x1c e direção em +0x20 (40000 = nenhuma).", "The ped walks in a straight line. The structure has target, speed at +0x10, time in ms at +0x14, radius at +0x1c and heading at +0x20 (40000 = none).", "Пед идёт по прямой. В структуре: цель, скорость +0x10, время в мс +0x14, радиус +0x1c и направление +0x20 (40000 — нет)."] },
     "126ce6a66e641ec1": { name: "TASK_STAND_STILL", ev: "run", params: ["ped", "ms"], api: "Npc.StandStillAsync", doc: "re",
