@@ -1014,6 +1014,7 @@ int main() {
         app->world.set_pose_policy(policy == "enforce" ? vita::PosePolicy::enforce :
             policy == "report" ? vita::PosePolicy::report : vita::PosePolicy::off, max_speed);
         const auto gamemode = env("VITA_GAMEMODE", "none");
+        std::string gamemode_path;
         std::vector<std::string> argv;
         if (gamemode == "js") argv = {vita::platform::find_program(env("VITA_NODE", "node")), gamemode_file("js/runner.mjs"),
             env("VITA_JS_GAMEMODE", gamemode_file("js/arena.mjs"))};
@@ -1022,14 +1023,19 @@ int main() {
         else if (gamemode == "csharp-host") {
             const auto timeout_ms = std::stoll(env("VITA_COMMAND_TIMEOUT_MS", "10000"));
             if (timeout_ms < 100 || timeout_ms > 60000) throw std::runtime_error("VITA_COMMAND_TIMEOUT_MS must be 100..60000");
+            gamemode_path = env("VITA_CSHARP_ASSEMBLY", gamemode_file("csharp/Sandbox/Sandbox.dll"));
             app->host = std::make_shared<vita::ScriptHost>(io, app->workers, app->world, app->storage,
                 std::vector<std::string>{vita::platform::find_program(env("VITA_DOTNET", "dotnet")), gamemode_file("csharp/Host/Host.dll"),
-                    env("VITA_CSHARP_ASSEMBLY", gamemode_file("csharp/Sandbox/Sandbox.dll"))},
+                    gamemode_path},
                 std::chrono::milliseconds(timeout_ms));
             app->world.set_event_sink(app->host);
             app->host->start();
         }
         else if (gamemode != "none") throw std::runtime_error("VITA_GAMEMODE must be js, csharp, csharp-host, or none");
+        if (!argv.empty()) gamemode_path = argv.back();
+        std::cerr << "gamemode: " << gamemode;
+        if (!gamemode_path.empty()) std::cerr << " (" << gamemode_path << ')';
+        std::cerr << '\n';
         if (!argv.empty()) {
             auto storage_call = [store = &app->storage, gamemode](const std::string& room, const std::string& operation,
                     const std::string& key, const std::string& json, std::int64_t expected_revision) {
