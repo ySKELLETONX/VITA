@@ -108,7 +108,7 @@
             <span class="meta-chip"><span class="chip-dot"></span> API available</span>
             <span>.NET 8</span><span class="meta-separator">·</span><span>Persistent host</span><span class="meta-separator">·</span><span>Protocols v4 to v8</span>
           </div>
-          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Tried on a single PC</strong><p>C# commands ran in one game on 2026-11-29, and the shared world ran with two games on the same PC on 2026-11-30. Two machines, a real network, many real players and natives from C# were not verified. The evidence for each item is in <a href="#operacoes">game operations</a> and <a href="#mundo-compartilhado">shared world</a>.</p></div></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Tried on a single PC</strong><p>C# commands ran in one game on 2026-11-29, and the shared world ran with two games on the same PC on 2026-11-30. Two machines, a real network, many real players and most natives were not verified. The evidence for each item is in <a href="#operacoes">game operations</a> and <a href="#mundo-compartilhado">shared world</a>.</p></div></div>
         </section>
 
         <section class="doc-section" id="novidades" data-title="What’s new">
@@ -116,6 +116,7 @@
           <h2>New on 2026-11-30</h2>
           <p>Protocol v8 adds the room’s world. v4 to v7 clients are still accepted and see none of it.</p>
           <div class="table-wrap"><table><thead><tr><th>New</th><th>What changes</th></tr></thead><tbody>
+            <tr><td><a href="#natives">Natives</a></td><td>The build’s 6,819 natives with signature, explanation, example and evidence; calls by name, entities in any position, outputs and <code>NativeRef</code>. New on 2026-12-01.</td></tr>
             <tr><td><a href="#mundo-compartilhado">Shared world</a></td><td>Time, weather, traffic, pedestrians, police and hidden objects per room, also for late joiners.</td></tr>
             <tr><td><a href="#entidades-sala">Room entities</a></td><td>NPCs, vehicles and objects everyone sees, with health kept by the server and ownership that moves between clients.</td></tr>
             <tr><td><a href="#combate">Combat</a></td><td>Weapon in the clone’s hand (32 weapons) and damage between players, off by default.</td></tr>
@@ -262,7 +263,7 @@ public sealed class MyMode : GameScript
             <tr><td><code>GetMissionsAsync()</code></td><td><code>MissionState</code>: active hashes, no names. Read-only.</td></tr>
             <tr><td><code>CreateNpcAsync(at, model)</code></td><td>Creates an <a href="#npcs-veiculos"><code>Npc</code></a>. The model is optional.</td></tr>
             <tr><td><code>CreateVehicleAsync(modelHash, at)</code></td><td>Creates a <a href="#npcs-veiculos"><code>Vehicle</code></a>.</td></tr>
-            <tr><td><code>CallNativeAsync(hash, args)</code></td><td>Calls a <a href="#natives">native</a> of the supported build.</td></tr>
+            <tr><td><code>CallNativeAsync(hash | name, args)</code></td><td>Calls a <a href="#natives">native</a> by hash or name, with its types checked.</td></tr>
             <tr><td><code>CommandAsync(op, args)</code></td><td>Sends an operation by name and returns <code>JsonElement</code>.</td></tr>
           </tbody></table></div>
           <p class="note">The Python bridge only writes messages to its own log; it does not draw them in the game yet. A distant teleport takes about 25 seconds, above the default 10-second deadline: raise <code>VITA_COMMAND_TIMEOUT_MS</code>. There is no weapons method for the player: weapon collections only took effect on NPCs and clones.</p>
@@ -290,7 +291,7 @@ public sealed class MyMode : GameScript
             <tr><td><code>GameEntity.SetHealthAsync</code></td><td><code>entity.set_health</code></td><td><span class="tag tag-run">run from C#</span> non-lethal, peds only</td><td>Health 0, lethal damage or vehicle health: <code>--allow-unverified</code></td></tr>
             <tr><td><code>Npc.DamageAsync</code></td><td><code>npc.damage</code></td><td><span class="tag tag-run">run from C#</span> non-lethal, peds only</td><td>Health 0, lethal damage or vehicle health: <code>--allow-unverified</code></td></tr>
             <tr><td><code>Npc.GiveWeaponsAsync</code></td><td><code>npc.weapon</code></td><td><span class="tag tag-run">run in the game</span> outside C#</td><td>One of the game's weapon collections; has no effect on the player</td></tr>
-            <tr><td><code>CallNativeAsync</code></td><td><code>native.call</code></td><td><span class="tag tag-none">not run</span></td><td><code>--allow-natives</code></td></tr>
+            <tr><td><code>CallNativeAsync</code></td><td><code>native.call</code></td><td><span class="tag tag-run">run from C#</span></td><td><code>--allow-natives</code></td></tr>
           </tbody></table></div>
           <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Executor options</strong><p><code>--allow-unverified</code> and <code>--allow-natives</code> are bridge options and require <code>--engine-teleport</code>. <code>--allow-unverified</code> allows health 0, lethal damage, vehicle health and seats 3 to 15, which have never been run; <code>--allow-natives</code> allows any native. Both can crash the game, and the owner of each client decides whether to enable them. <code>Supports</code> reports the operation, not these limits: values that are not allowed fail with <code>unsupported</code>. See the <a href="../evidence/csharp-game-api-static-20261129.md">evidence and live trial</a> (in Portuguese).</p></div></div>
         </section>
@@ -470,23 +471,30 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
 
         <section class="doc-section" id="natives" data-title="Host: natives">
           <div class="section-kicker">PERSISTENT HOST</div>
-          <h2>Natives by hash</h2>
-          <p><code>CallNativeAsync</code> takes a 64-bit hash from the <a href="../../tools/natives_e95020b2.json">build table</a>, which has 6,831 entries; 6,819 have the full native pattern and are in the reference. The server does not send addresses.</p>
-          <div class="table-wrap"><table><thead><tr><th>C# argument</th><th>Type sent</th></tr></thead><tbody>
-            <tr><td><code>int</code>, <code>uint</code>, <code>bool</code></td><td><code>int</code></td></tr>
-            <tr><td>finite <code>float</code></td><td><code>float</code></td></tr>
-            <tr><td>finite <code>Vector3</code></td><td><code>vec3</code>, which takes two slots</td></tr>
-            <tr><td><code>NativeArg.LocalPed</code></td><td>The player's ped; first argument only</td></tr>
-            <tr><td><code>NativeArg.Entity(entity)</code></td><td>Entity created by a command; first argument only</td></tr>
+          <h2>Natives</h2>
+          <p><code>CallNativeAsync</code> calls one of the build’s natives in one player’s game, by hash (<code>NativeHash.NAMESPACE.NAME</code>) or by name. The catalog has the build’s 6,819 natives; 5,782 can be called. Count and types are checked on the server and again in the bridge; the server sends neither addresses nor reference bytes.</p>
+          <div class="table-wrap"><table><thead><tr><th>Parameter</th><th>What to pass</th></tr></thead><tbody>
+            <tr><td>int, hash, bool, float</td><td><code>int</code>, <code>uint</code>, <code>bool</code>, <code>float</code>; hashes from <code>GameHash.Joaat</code></td></tr>
+            <tr><td>long (64-bit)</td><td><code>long</code> or <code>ulong</code>; models from <code>GameHash.Model</code></td></tr>
+            <tr><td>Vector3</td><td>finite <code>Vector3</code></td></tr>
+            <tr><td>Ped, Vehicle, Object, Entity</td><td><code>NativeArg.LocalPed</code>, an <code>Npc</code> or <code>Vehicle</code> of that player, a <code>NativeRef</code> or <code>NativeArg.Null</code>, in any position</td></tr>
+            <tr><td>out …</td><td><code>NativeArg.Out</code>; read <code>result.Outs</code> in order</td></tr>
           </tbody></table></div>
-          <p>Up to 12 arguments are accepted. <code>NativeResult</code> provides <code>Raw</code>, <code>AsInt</code>, <code>AsBool</code> and <code>AsFloat</code>. Other types throw <code>ArgumentException</code>.</p>
-          <div class="code-block"><div class="code-head"><span>Call with an entity</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>private static async Task&lt;int&gt; ReadIntAsync(Player player, ulong hash, GameEntity entity)
+          <p><code>NativeResult</code>: <code>AsInt</code>, <code>AsHash</code>, <code>AsBool</code>, <code>AsFloat</code>, <code>AsLong</code>, <code>AsVector3</code>, <code>AsEntity</code> (a <code>NativeRef</code>, valid only as an argument and only in the player’s session) and <code>Outs</code>. <code>NativeInfo.Find(name)</code> shows the signature, the parameters and whether it can be called. A value of another type throws <code>ArgumentException</code>.</p>
+          <div class="code-block"><div class="code-head"><span>Query, output and returned entity</span><button type="button" class="copy-button" aria-label="Copy code">Copy</button></div><pre><code>private static async Task NativesAsync(Player player, Npc npc, Vehicle car)
 {
-    var result = await player.CallNativeAsync(hash, NativeArg.Entity(entity));
-    return result.AsInt;
+    var at = await player.CallNativeAsync(NativeHash.ENTITY.GET_ENTITY_COORDS, NativeArg.LocalPed, true);
+    var ground = await player.CallNativeAsync("GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD", at.AsVector3, NativeArg.Out, NativeArg.Out);
+
+    await player.CallNativeAsync(NativeHash.PED.SET_PED_INTO_VEHICLE, npc, car, 0);
+    await Task.Delay(1500);
+    var ride = await player.CallNativeAsync(NativeHash.PED.GET_VEHICLE_PED_IS_USING, npc, false);
+    await player.CallNativeAsync(NativeHash.VEHICLE.SET_VEHICLE_FORWARD_SPEED, ride.AsEntity, 8f, false);
+
+    Server.Log($"{at.AsVector3} {ground.AsBool} {NativeInfo.Find("SET_VEHICLE_FIXED")!.Signature}");
 }</code></pre></div>
-          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Can crash the game</strong><p>The signature is not checked. Natives that depend on the script thread also crash it: <code>PAUSE_CLOCK</code> did so in a trial and is now refused with <code>needs_script_thread</code>; others may exist. The generic call has never run in the game, and the link between these hashes and those used by the bytecode has not been demonstrated.</p></div></div>
-          <div class="end-links"><a href="./natives.en.html">Open the native reference</a></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Refusals and risk</strong><p>Refused before reaching the game: <code>needs_script_thread</code> (511 natives that reach the script thread), <code>known_crash</code> (crashed in a trial), <code>unsupported_native</code> (structure, script string or more than 16 bytes) and <code>too_large</code>. From the bridge: <code>invalid_handle</code>, <code>wrong_entity_type</code>, <code>invalid_result</code>, <code>game_timeout</code>. A wrong value can still crash the game. On 2026-12-01, 897 natives ran in one game, 35 with their effect checked by a read; the <a href="../../gamemodes/csharp/NativesDemo/NativesDemo.cs">NativesDemo</a> example ran end to end.</p></div></div>
+          <div class="end-links"><a href="./natives.en.html">Open the reference: what each native is for and how to use it</a></div>
         </section>
 
         <section class="doc-section" id="erros" data-title="Host: command errors">
@@ -745,7 +753,7 @@ VITA_FREEROAM_MAX_PLAYERS=16</code></pre></div>
 dotnet publish gamemodes/csharp/PrivateLobby/PrivateLobby.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-Vita.ps1</code></pre></div>
           <p>The host is covered by <a href="../../tests/gamemodes/script-host.test.mjs">script-host.test.mjs</a>: memory, timers, storage, admission, command correlation, deadline, restart and pose policy. The v8 world is covered by <a href="../../tests/conformance/shared-world.test.mjs">shared-world.test.mjs</a> and <a href="../../tests/bridge/test_world_sync.py">test_world_sync.py</a>. The executor is covered by <a href="../../tests/bridge/test_engine_api.py">test_engine_api.py</a> with a fake game, and its link to the bridge by <a href="../../tests/bridge/test_commands.py">test_commands.py</a>; both run with <code>python -m unittest</code>. For the Runner, see <a href="../csharp-gamemodes.md">the technical guide</a> (in Portuguese).</p>
-          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>What the tests do not cover</strong><p>No automated test uses GTA VI; live trials were manual, with up to two games on one PC. One session with idle characters lasted 58 minutes without a crash. Two machines, a real network, Linux, natives from C# and the complete launcher with the game were not verified. Dated results are in <a href="../validation.md">validation.md</a> (in Portuguese).</p></div></div>
+          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>What the tests do not cover</strong><p>No automated test uses GTA VI; live trials were manual, with up to two games on one PC. One session with idle characters lasted 58 minutes without a crash. Two machines, a real network, Linux, most natives and the complete launcher with the game were not verified. Dated results are in <a href="../validation.md">validation.md</a> (in Portuguese).</p></div></div>
         </section>
 
         <section class="doc-section" id="ativar" data-title="Enable on the server">

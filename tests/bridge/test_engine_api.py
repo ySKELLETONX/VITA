@@ -12,6 +12,15 @@ import vita_engine_api as api  # noqa: E402
 BASE, ME, NPC = 0x140000000, 0x1000, 0x2000
 
 
+def entry(sig, ret="n", flags=0):
+    return ["1234", "X", "NS", 0, sig, ret, flags, [f"p{i}" for i in range(len(sig))]]
+
+
+NATIVES = {0xAB: entry("Pfv", "i"), 0xAC: entry("i", "i"), 0xAD: entry("iE", "E"), 0xAE: entry("IFWb", "v"),
+           0xAF: entry("qhf", "q"), 0xB0: entry("", "f", 1), 0xB1: entry("", "n", 2), 0xB2: entry("p"), 0xB3: entry("s"),
+           0xB4: entry("", "X"), 0xB5: entry("V"), 0xB6: entry("vvvvvvv"), 0xB7: entry("EE")}
+
+
 class FakeGame:
     base = BASE
 
@@ -22,6 +31,10 @@ class FakeGame:
         return list(self.live)
 
     def read(self, addr, size):
+        if addr == 0x500 + 0x70:
+            return self.mem["wide"]
+        if addr >= 0x9000:
+            return self.mem.get("outs", b"").ljust(size, bytes(1))
         return struct.pack("<3Q", *self.mem["counts"])
 
 
@@ -42,6 +55,7 @@ class FakeProc:
 class FakeEngine:
     def __init__(self):
         self.p, self.posts, self.mode, self.ret, self.deleted = FakeProc(), [], "done", 0, []
+        self.wide = None
 
     def model_id(self, _ped):
         return 5
@@ -64,6 +78,7 @@ class FakeEngine:
         self.posts.append((ped, kind, func, args, nargs))
         self.p.g.mem["counts"] = {"done": (1, 0, 1), "skip": (0, 1, 1), "hang": (0, 0, 1)}[self.mode]
         self.p.g.mem[0x500 + 0x70] = self.ret
+        self.p.g.mem["wide"] = self.wide or struct.pack("<2Q", self.ret, 0)
         return 0x500, 0, 0
 
 
@@ -87,7 +102,7 @@ class EngineApiTests(unittest.TestCase):
     def setUp(self):
         self.e = FakeEngine()
         self.pose = (ME, (1.0, 2.0, 3.0), 90.0)
-        self.full = api.EngineApi(self.e, lambda: self.pose, lambda p: True, True, True, {0xAB: 0x1234})
+        self.full = api.EngineApi(self.e, lambda: self.pose, lambda p: True, True, True, NATIVES)
 
     def test_unverified_and_natives_are_opt_in(self):
         ops = api.EngineApi(self.e, lambda: self.pose, lambda p: True).ops
@@ -223,27 +238,86 @@ class EngineApiTests(unittest.TestCase):
         self.assertTrue(a.execute("entity.delete", v)[0])
         self.assertEqual((fake.live, a.handles), ({0x4000}, {}))
 
-    def test_natives_that_need_a_script_thread_are_refused(self):
-        a = api.EngineApi(self.e, lambda: self.pose, lambda p: True, True, True, {1: 0x3CD53C0})
-        self.assertEqual(a.execute("native.call", {"hash": "0x1", "args": []})[1], "needs_script_thread")
+    def native(self, h, *a):
+        return self.full.execute("native.call", {"hash": f"0x{h:016x}", "args": list(a)})
+
+    def test_natives_never_called(self):
+        for h, code in ((0xB0, "needs_script_thread"), (0xB1, "known_crash"), (0xB2, "unsupported_native"),
+                        (0xB3, "unsupported_native"), (0xB4, "unsupported_native"), (0xFF, "unknown_native")):
+            self.assertEqual(self.native(h)[1], code)
         self.assertEqual(self.e.posts, [])
 
     def test_native_call_encoding(self):
-        call = lambda *a: self.full.execute("native.call", {"hash": "0x00000000000000ab", "args": list(a)})  # noqa: E731
         self.e.ret = 0x2A
-        ok, _, v = call({"t": "local_ped", "v": 0}, {"t": "float", "v": 1.5}, {"t": "vec3", "v": [1, 2, 3]})
-        self.assertEqual((ok, v), (True, f"{0x2A:016x}"))
+        ok, _, v = self.native(0xAB, {"t": "local_ped", "v": 0}, {"t": "float", "v": 1.5}, {"t": "vec3", "v": [1, 2, 3]})
+        self.assertEqual((ok, v), (True, {"raw": f"{0x2A:016x}"}))
         ped, _, func, args, nargs = self.e.posts[-1]
         self.assertEqual((ped, func, nargs), (ME, BASE + 0x1234, 5))
         self.assertEqual(struct.unpack_from("<f", args, 0x10)[0], 1.5)
         self.assertEqual(struct.unpack_from("<3f", args, 0x18), (1, 2, 3))
-        self.assertTrue(call({"t": "int", "v": 7})[0])
+        self.assertTrue(self.native(0xAC, {"t": "int", "v": -7})[0])
         _, _, func, args, nargs = self.e.posts[-1]
         self.assertEqual((func, nargs), (0x9000, 1))
-        self.assertEqual(struct.unpack_from("<2Q", args, 0x10), (BASE + 0x1234, 7))
-        self.assertEqual(call({"t": "int", "v": 1}, {"t": "entity", "v": 1})[1], "invalid_command")
-        self.assertEqual(self.full.execute("native.call", {"hash": "0xff", "args": []})[1], "unknown_native")
+        self.assertEqual(struct.unpack_from("<Qq", args, 0x10), (BASE + 0x1234, -7))
+        self.assertTrue(self.native(0xAF, {"t": "long", "v": "0xffffffffffffffff"}, {"t": "int", "v": 2**32 - 1}, {"t": "int", "v": 2})[0])
+        self.assertEqual(struct.unpack_from("<QQf", self.e.posts[-1][3], 0x18), (2**64 - 1, 2**32 - 1, 2.0))
+
+    def test_native_arguments_must_match_the_catalog(self):
+        one, vec, me, out = {"t": "int", "v": 1}, {"t": "vec3", "v": [1, 2, 3]}, {"t": "local_ped"}, {"t": "out"}
+        for h, *a in ((0xAC,), (0xAC, one, one), (0xAC, {"t": "float", "v": 1.0}), (0xAC, {"t": "int", "v": 2**32}),
+                      (0xAC, {"t": "int", "v": True}), (0xAC, {"t": "int", "v": 1.5}), (0xAC, out), (0xAC, vec), (0xAC, 1),
+                      (0xAD, one, one), (0xAB, me, {"t": "float", "v": float("nan")}, vec), (0xAF, {"t": "long", "v": "zz"}, one, one),
+                      (0xAB, me, {"t": "float", "v": 1}, {"t": "vec3", "v": [1, 2]}), (0xAE, out, out, out, {"t": "int", "v": 2}),
+                      (0xB7, one, {"t": "null"})):
+            self.assertEqual(self.native(h, *a)[1], "invalid_command", (hex(h), a))
+        self.assertEqual(self.native(0xB5, me)[1], "wrong_entity_type")  # ped onde vai veículo
+        self.assertEqual(self.native(0xAD, one, {"t": "entity", "v": 9})[1], "invalid_handle")
+        self.assertEqual(self.native(0xAD, one, {"t": "ref", "v": 9})[1], "invalid_handle")
+        self.assertEqual(self.native(0xB6, *[vec] * 7)[1], "too_large")
         self.assertEqual(self.full.execute("native.call", {"args": []})[1], "adapter_error")
+        self.assertEqual(self.e.posts, [])
+
+    def test_entities_anywhere_and_returned_references(self):
+        npc = self.full.execute("npc.create", {"x": 1, "y": 2, "z": 3})[2]["handle"]
+        five, ref = {"t": "int", "v": 5}, bytes(range(1, 17))
+        self.e.wide = ref
+        self.assertEqual(self.native(0xAD, five, {"t": "entity", "v": npc})[::2], (True, {"ref": 1}))
+        make, use = self.e.posts[-2:]
+        self.assertEqual((make[0], make[2]), (NPC, 0x9000 + 0x40))  # a referência vem do jogo
+        self.assertEqual(use[3][0x18:], struct.pack("<Q", 5) + ref)
+        # E volta como argumento, sem passar bytes pelo servidor.
+        self.assertTrue(self.native(0xAD, five, {"t": "ref", "v": 1})[0])
+        self.assertEqual(self.e.posts[-1][3][0x20:], ref)
+        self.assertTrue(self.native(0xB7, {"t": "null"}, {"t": "null"})[0])
+        self.e.wide = bytes(16)
+        self.assertEqual(self.native(0xAD, five, {"t": "null"})[2], {"ref": 0})
+        self.e.wide = ref
+        for _ in range(api.nc.MAX_REFS + 5):
+            self.native(0xAD, five, {"t": "null"})
+        self.assertEqual(len(self.full.refs), api.nc.MAX_REFS)
+
+    def test_out_parameters_and_vectors(self):
+        self.e.p.g.mem["outs"], self.e.wide = struct.pack("<i12xf12x3f", -3, 2.5, 1, 2, 3), struct.pack("<4f", 4, 5, 6, 0)
+        a = [{"t": "out"}] * 3 + [{"t": "int", "v": 1}]
+        self.assertEqual(self.native(0xAE, *a)[2], {"vec": [4, 5, 6], "out": [-3, 2.5, [1, 2, 3]]})
+        at = struct.unpack_from("<3Q", self.e.posts[-1][3], 0x18)
+        self.assertEqual([x - at[0] for x in at], [0, 0x10, 0x20])
+        self.assertTrue(0x9100 <= at[0] < 0xA000)
+        self.assertEqual(self.e.p.written[at[0]], bytes(0x100))
+        self.native(0xAE, *a)
+        self.assertNotEqual(struct.unpack_from("<Q", self.e.posts[-1][3], 0x18)[0], at[0])
+        self.e.wide = struct.pack("<4f", float("nan"), 0, 0, 0)
+        self.assertEqual(self.native(0xAE, *a)[1], "invalid_result")
+
+    def test_catalog_is_complete(self):
+        cat = api.nc.load()
+        self.assertGreater(len(cat), 6800)
+        for h, (rva, name, _, level, sig, ret, flags, params, likely) in cat.items():
+            self.assertTrue(set(sig) <= set("ihbfqvPVOEIHBFWpsA") and len(sig) == len(params) and ret in "nbihfqvPVOEAX", hex(h))
+            self.assertEqual(name is None, level is None)
+            self.assertTrue(likely is None or name is None, hex(h))
+        self.assertEqual(api.nc.refusal(cat[0x6D40C881B2E5A6F3]), "needs_script_thread")  # PAUSE_CLOCK derrubou o jogo
+        self.assertEqual(api.nc.refusal(cat[0x158C3F087DC97878]), "")                     # GET_ENTITY_HEALTH
 
     def test_worker_answers_in_order(self):
         out = []
@@ -263,7 +337,7 @@ class EngineApiTests(unittest.TestCase):
         k.VirtualAlloc.restype = ctypes.c_void_p
         k.VirtualAlloc.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_uint32]
         code = k.VirtualAlloc(None, 0x1000, 0x3000, 0x40)
-        ctypes.memmove(code, api.THUNK, len(api.THUNK))
+        ctypes.memmove(code, api.nc.THUNK, len(api.nc.THUNK))
         seen = []
         F = ctypes.CFUNCTYPE(None, ctypes.c_uint64)
 
@@ -277,6 +351,11 @@ class EngineApiTests(unittest.TestCase):
         ctx = (ctypes.c_uint64 * 3)(ctypes.addressof(args), ctypes.addressof(ret), 2)
         F(code)(ctypes.addressof(ctx))
         self.assertEqual((seen, ret.value), ([(11, 22)], 99))
+        ctypes.memmove(code, api.nc.COPY_REF, len(api.nc.COPY_REF))
+        wide = (ctypes.c_uint64 * 2)()
+        ctx = (ctypes.c_uint64 * 3)(ctypes.addressof(args), ctypes.addressof(wide), 2)
+        F(code)(ctypes.addressof(ctx))
+        self.assertEqual(tuple(wide), tuple(args[:2]))
 
 
 if __name__ == "__main__":

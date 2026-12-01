@@ -91,6 +91,24 @@ public sealed class HostFixture : GameScript
                 break;
             case "Kick": await p.KickAsync(); break;
             case "Crash": Environment.Exit(3); break;
+            case "Natives":
+                try
+                {
+                    var coords = await p.CallNativeAsync("GET_ENTITY_COORDS", NativeArg.LocalPed, true);
+                    var car = await p.CallNativeAsync(NativeHash.PED.GET_VEHICLE_PED_IS_USING, NativeArg.LocalPed, false);
+                    var ground = await p.CallNativeAsync("get_ground_z_and_normal_for_3d_coord", coords.AsVector3, NativeArg.Out, NativeArg.Out);
+                    await p.CallNativeAsync("SET_VEHICLE_FORWARD_SPEED", car.AsEntity, 8, false);
+                    await p.SendMessageAsync($"{(int)coords.AsVector3.X} {car.AsEntity.Id} {ground.AsBool} {ground.Outs.Count}");
+                }
+                catch (CommandException e) { await p.SendMessageAsync($"error={e.Code}"); }
+                List<string> said = [];
+                foreach (var (name, args) in new (string, object?[])[] { ("PAUSE_CLOCK", [true]), ("NO_SUCH_NATIVE", []), ("GET_POSIX_TIME", []),
+                             ("GET_ENTITY_HEALTH", [1]), ("GET_ENTITY_HEALTH", []), ("SET_VEHICLE_FIXED", [NativeArg.LocalPed]), ("SET_TIME_SCALE", [float.NaN]) })
+                    try { await p.CallNativeAsync(name, args); }
+                    catch (CommandException e) { said.Add(e.Code); }
+                    catch (ArgumentException) { said.Add("argument"); }
+                await p.SendMessageAsync(string.Join(",", said));
+                break;
             case "Commander" or "Silent" or "Legacy":
                 try
                 {
@@ -98,7 +116,7 @@ public sealed class HostFixture : GameScript
                     await p.SendMessageAsync($"health={state.Health} x={state.Pose.X}");
                     var npc = await p.CreateNpcAsync(new(1, 2, 3, 90));
                     await npc.DamageAsync(5);
-                    var native = await p.CallNativeAsync(0x742054ea53d89812, NativeArg.Entity(npc), 5, 1.5f, new Vector3(1, 2, 3), true);
+                    var native = await p.CallNativeAsync(NativeHash.ENTITY.GET_ENTITY_HEALTH, npc);
                     await p.SendMessageAsync($"npc={npc.Handle} native={native.AsInt}");
                     await p.CreateVehicleAsync(7, default);
                 }

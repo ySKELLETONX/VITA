@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./natives-data.js"></script>
   <script defer src="./natives-names.js"></script>
+  <script defer src="./natives-catalog.js"></script>
+  <script defer src="./natives-text.js"></script>
   <script defer src="./natives-info.js"></script>
   <script defer src="./natives.js"></script>
 </head>
@@ -59,19 +61,26 @@
       <section class="intro native-intro" id="native-intro">
         <div class="eyebrow"><span class="eyebrow-line"></span> REFERÊNCIA</div>
         <h1>Referência de<br><em>natives</em></h1>
-        <p class="lead">Métodos C# do VITA e natives encontradas no executável da build suportada. Filtre na lista ou pesquise por nome, hash ou RVA.</p>
+        <p class="lead">Métodos C# do VITA e as natives da build suportada: para que servem, como chamar e o que já foi ensaiado. Pesquise por nome, hash, RVA ou palavra em português.</p>
         <div class="info-grid native-stats">
           <div><span class="info-label">MÉTODOS E PROPRIEDADES C#</span><strong id="native-api"></strong></div>
           <div><span class="info-label">NATIVES NA BUILD</span><strong id="native-total"></strong></div>
           <div><span class="info-label">COM NOME PROVÁVEL</span><strong id="native-known"></strong></div>
+          <div><span class="info-label">EXECUTADAS NO JOGO</span><strong id="native-tried"></strong></div>
+          <div><span class="info-label">ACEITAS POR CallNativeAsync</span><strong id="native-callable"></strong></div>
         </div>
-        <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>A maioria não tem nome</strong><p>Os nomes marcados “nome de terceiros” vêm do <a href="https://github.com/modpapi/scripthook-vi">ScriptHook VI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), com hash e RVA conferidos contra esta build, formato alterado e a confiança declarada lá; o VITA não confirmou o que fazem. Nenhum hash coincide com as bases públicas de GTA V e RDR2 consultadas em 29/11/2026. Argumentos e retorno foram inferidos do código de cada handler, sem executá-lo. Grupos são blocos de endereços vizinhos, não os namespaces originais.</p></div></div>
+        <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Como ler</strong><p>Tipos e quantidade de argumentos vêm do código do jogo. Nomes vêm do <a href="https://github.com/modpapi/scripthook-vi">ScriptHook VI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), com hash e RVA conferidos nesta build e a confiança declarada lá; 4.766 natives continuam sem nome: nelas a página mostra o que se deduziu do código, com o método e a precisão medida, e diz quando o efeito não foi determinado. “Efeito conferido” quer dizer que outra leitura mostrou a mudança; “executada” só que rodou e devolveu algo. Grupos são blocos de endereços; cada um reúne vários namespaces.</p></div></div>
+        <h2 class="native-sub">POR TAREFA</h2>
+        <div class="native-topics" id="native-topics"></div>
+        <h2 class="native-sub">NAMESPACES</h2>
+        <div class="table-wrap"><table><thead><tr><th>Namespace</th><th>Com nome</th><th>O que reúne</th></tr></thead><tbody id="native-spaces"></tbody></table></div>
       </section>
       <section id="native-main">
         <div class="native-filters">
-          <label>Evidência <select id="f-evidence"><option value="">Todas</option><option value="named">Só com nome</option><option value="live">Executado por C#</option><option value="run">Native executada no jogo</option><option value="static">Só análise estática</option><option value="third">Nome de terceiros</option><option value="infer">Tipos inferidos, sem nome</option><option value="sim">Testado com motor falso</option></select></label>
-          <label>Retorno <select id="f-return"><option value="">Todos</option><option value="n">nenhum observado</option><option value="i">int32</option><option value="b">bool</option><option value="f">float</option><option value="q">64 bits</option><option value="x">16 bytes</option></select></label>
-          <label>Parâmetro <select id="f-param"><option value="">Todos</option><option value="P">ped</option><option value="V">veículo</option><option value="EDF">CEntity, CDynamicEntity ou fwEntity</option><option value="O">objeto</option><option value="UR">outra referência</option><option value="v">Vector3</option><option value="x">16 bytes ambíguos</option><option value="i">int32</option><option value="b">bool</option><option value="f">float</option><option value="q">64 bits</option></select></label>
+          <label>Evidência <select id="f-evidence"><option value="">Todas</option><option value="named">Só com nome</option><option value="confirm">Efeito conferido no jogo</option><option value="tried">Executada no jogo</option><option value="refused">Recusada pela ponte</option><option value="live">Executado por C#</option><option value="run">Native executada no jogo</option><option value="static">Só análise estática</option><option value="third">Nome de terceiros</option><option value="infer">Tipos inferidos, sem nome</option><option value="sim">Testado com motor falso</option></select></label>
+          <label>Retorno <select id="f-return"><option value="">Todos</option><option value="n">nenhum</option><option value="b">bool</option><option value="i">int32</option><option value="h">hash</option><option value="f">float</option><option value="q">64 bits</option><option value="v">Vector3</option><option value="EPVO">entidade</option></select></label>
+          <label>Parâmetro <select id="f-param"><option value="">Todos</option><option value="P">ped</option><option value="V">veículo</option><option value="O">objeto</option><option value="E">entidade</option><option value="v">Vector3</option><option value="i">int32</option><option value="h">hash</option><option value="b">bool</option><option value="f">float</option><option value="q">64 bits</option><option value="IHBFW">saída</option><option value="psA">ponteiro ou texto</option></select></label>
+          <label>Namespace <select id="f-space"><option value="">Todos</option></select></label>
           <label class="native-check"><input id="f-callable" type="checkbox"> Só o que CallNativeAsync consegue enviar</label>
         </div>
         <p class="native-count" id="native-count" aria-live="polite"></p>

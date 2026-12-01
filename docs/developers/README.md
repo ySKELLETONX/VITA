@@ -224,6 +224,7 @@ Environment variables override the file. Never publish `vita-server.env`: it hol
 | Screen | `player.Ui.ShowAsync`, `NotifyAsync` ([UiDemo](../../gamemodes/csharp/UiDemo/UiDemo.cs)) |
 | Game | `TeleportAsync`, `CreateNpcAsync`, `CreateVehicleAsync`, `SetHealthAsync` |
 | Room world | `Server.World(room)`: time, weather, traffic, police, PvP, NPCs, vehicles and objects (v8 clients) |
+| Game native | `CallNativeAsync("GET_ENTITY_HEALTH", NativeArg.LocalPed)` ([NativesDemo](../../gamemodes/csharp/NativesDemo/NativesDemo.cs), [reference](natives.en.html)); the bridge needs `--allow-natives` |
 | Inspect the room world | `world.GetSettingsAsync()`, `GetTimeAsync()`, `GetEntitiesAsync()` and `world.Entity(id).GetStateAsync()` |
 | Proved nickname | `player.Identified`, `player.StorageKey` ([Characters](../../gamemodes/csharp/Characters/Characters.cs)) |
 

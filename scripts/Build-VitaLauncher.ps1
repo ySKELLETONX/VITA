@@ -25,10 +25,10 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 if (-not (Test-Path $python)) { Invoke-Checked 'python' @('-m', 'venv', $venv) }
 Invoke-Checked $python @('-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', 'pyinstaller>=6.10', 'websockets>=13.1')
 # Modulos importados dentro de funcoes precisam ser citados.
-$hidden = 'player_teleport', 'puppet_vehicle', 'puppet_ctl', 'vehicles', 'vita_engine_api', 'vita_ui', 'vita_overlay', 'vita_interp', 'read_player', 'ped_vtable', 'story_watch', 'world_engine', 'world_sync', 'spawner', 'combat' |
+$hidden = 'player_teleport', 'puppet_vehicle', 'puppet_ctl', 'vehicles', 'vita_engine_api', 'vita_ui', 'vita_overlay', 'vita_interp', 'read_player', 'ped_vtable', 'story_watch', 'world_engine', 'world_sync', 'spawner', 'combat', 'native_call' |
     ForEach-Object { '--hidden-import', $_ }
 Invoke-Checked $python (@('-m', 'PyInstaller', '--noconfirm', '--clean', '--log-level', 'WARN', '--onedir', '--console', '--name', 'vita_bridge',
-    '--paths', "$V\tools", '--add-data', "$V\tools\natives_e95020b2.json;.", '--add-data', "$V\tools\weapons_e95020b2.json;.", '--distpath', "$work\dist", '--workpath', "$work\work", '--specpath', $work) +
+    '--paths', "$V\tools", '--add-data', "$V\tools\native_catalog_e95020b2.json;.", '--add-data', "$V\tools\weapons_e95020b2.json;.", '--distpath', "$work\dist", '--workpath', "$work\work", '--specpath', $work) +
     $hidden + @("$V\tools\vita_bridge.py"))
 $bridge = "$launcher\src-tauri\bridge"
 if (Test-Path $bridge) { Remove-Item -Recurse -Force $bridge }

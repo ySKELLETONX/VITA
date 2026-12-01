@@ -224,6 +224,7 @@ Variáveis de ambiente prevalecem sobre o arquivo. Nunca publique o `vita-server
 | Tela | `player.Ui.ShowAsync`, `NotifyAsync` ([UiDemo](../../gamemodes/csharp/UiDemo/UiDemo.cs)) |
 | Jogo | `TeleportAsync`, `CreateNpcAsync`, `CreateVehicleAsync`, `SetHealthAsync` |
 | Mundo da sala | `Server.World(room)`: hora, clima, tráfego, polícia, PvP, NPCs, veículos e objetos (clientes v8) |
+| Native do jogo | `CallNativeAsync("GET_ENTITY_HEALTH", NativeArg.LocalPed)` ([NativesDemo](../../gamemodes/csharp/NativesDemo/NativesDemo.cs), [referência](natives.html)); a ponte precisa de `--allow-natives` |
 | Consultar o mundo | `world.GetSettingsAsync()`, `GetTimeAsync()`, `GetEntitiesAsync()` e `world.Entity(id).GetStateAsync()` |
 | Nickname comprovado | `player.Identified`, `player.StorageKey` ([Characters](../../gamemodes/csharp/Characters/Characters.cs)) |
 

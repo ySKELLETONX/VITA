@@ -139,13 +139,19 @@ public sealed class Player
         return new(this, r.GetProperty("handle").GetInt64());
     }
     /// <summary>
-    /// Calls a script native by its 64-bit hash for the supported build. Arguments: int, uint, bool, float,
-    /// Vector3, or NativeArg.LocalPed/Entity as the first one. A wrong signature can crash that player's game;
-    /// adapters expose this only when started with --allow-natives.
+    /// Calls a script native of the supported build by its hash (NativeHash) in this player's game. Arguments are
+    /// checked against NativeInfo: a mismatch throws ArgumentException, and a native the bridge never runs throws
+    /// CommandException (needs_script_thread, unsupported_native, known_crash). Even a right call can crash that
+    /// player's game; adapters expose this only when started with --allow-natives.
     /// </summary>
-    public async Task<NativeResult> CallNativeAsync(ulong hash, params object[] args) =>
-        new(Convert.ToUInt64(Read<string>(await CommandAsync("native.call",
-            new { hash = $"0x{hash:x16}", args = args.Select(NativeArg.Encode).ToArray() })), 16));
+    public async Task<NativeResult> CallNativeAsync(ulong hash, params object?[] args)
+    {
+        var native = NativeInfo.Find(hash) ?? throw new CommandException("unknown_native");
+        return NativeResult.Read(native, await CommandAsync("native.call", new { hash = $"0x{hash:x16}", args = native.Encode(args) }));
+    }
+    /// <summary>By name, such as "GET_ENTITY_HEALTH".</summary>
+    public Task<NativeResult> CallNativeAsync(string name, params object?[] args) =>
+        CallNativeAsync(NativeInfo.Find(name)?.Hash ?? throw new CommandException("unknown_native"), args);
 
     internal static T Read<T>(JsonElement e) => e.Deserialize<T>(Host.Json) ?? throw new CommandException("invalid_result");
 }
@@ -177,26 +183,4 @@ public sealed class Vehicle : GameEntity
     internal Vehicle(Player owner, long handle) : base(owner, handle) { }
     /// <summary>Puts the owner directly in a free seat (0 = driver).</summary>
     public Task SeatOwnerAsync(int seat = 0) => Run("vehicle.seat", new { handle = Handle, seat });
-}
-
-public readonly record struct NativeResult(ulong Raw)
-{
-    public int AsInt => unchecked((int)Raw);
-    public bool AsBool => (uint)Raw != 0;
-    public float AsFloat => BitConverter.Int32BitsToSingle(unchecked((int)Raw));
-}
-public sealed record NativeArg(string Kind, long Handle)
-{
-    public static NativeArg LocalPed { get; } = new("local_ped", 0);
-    public static NativeArg Entity(GameEntity entity) => new("entity", entity.Handle);
-    internal static object Encode(object a) => a switch
-    {
-        bool b => new { t = "int", v = b ? 1L : 0L },
-        int i => new { t = "int", v = (long)i },
-        uint u => new { t = "int", v = (long)u },
-        float f when float.IsFinite(f) => new { t = "float", v = f },
-        Vector3 v when float.IsFinite(v.X + v.Y + v.Z) => new { t = "vec3", v = new[] { v.X, v.Y, v.Z } },
-        NativeArg n => new { t = n.Kind, v = n.Handle },
-        _ => throw new ArgumentException($"unsupported native argument: {a?.GetType().Name ?? "null"}")
-    };
 }

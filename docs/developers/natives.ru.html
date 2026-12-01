@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./natives-data.js"></script>
   <script defer src="./natives-names.js"></script>
+  <script defer src="./natives-catalog.js"></script>
+  <script defer src="./natives-text.js"></script>
   <script defer src="./natives-info.js"></script>
   <script defer src="./natives.js"></script>
 </head>
@@ -59,19 +61,26 @@
       <section class="intro native-intro" id="native-intro">
         <div class="eyebrow"><span class="eyebrow-line"></span> СПРАВОЧНИК</div>
         <h1>Справочник<br><em>нативов</em></h1>
-        <p class="lead">Методы C# VITA и нативы, найденные в исполняемом файле поддерживаемой сборки. Фильтруйте список или ищите по имени, хешу или RVA.</p>
+        <p class="lead">Методы C# VITA и нативы поддерживаемой сборки: назначение, вызов и результаты испытаний. Поиск по имени, хешу, RVA или слову.</p>
         <div class="info-grid native-stats">
           <div><span class="info-label">МЕТОДЫ И СВОЙСТВА C#</span><strong id="native-api"></strong></div>
           <div><span class="info-label">НАТИВОВ В СБОРКЕ</span><strong id="native-total"></strong></div>
           <div><span class="info-label">С ВЕРОЯТНЫМ ИМЕНЕМ</span><strong id="native-known"></strong></div>
+          <div><span class="info-label">ВЫПОЛНЕНО В ИГРЕ</span><strong id="native-tried"></strong></div>
+          <div><span class="info-label">ПРИНИМАЕТ CallNativeAsync</span><strong id="native-callable"></strong></div>
         </div>
-        <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>У большинства нет имени</strong><p>Имена с пометкой «стороннее имя» взяты из <a href="https://github.com/modpapi/scripthook-vi">ScriptHook VI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>): хеш и RVA сверены с этой сборкой, формат изменён, достоверность указана по источнику; VITA не подтверждал их назначение. Ни один хеш не совпал с публичными базами GTA V и RDR2, проверенными 29.11.2026. Аргументы и возврат выведены из кода каждого обработчика без его запуска. Группы — блоки соседних адресов, а не исходные пространства имён.</p></div></div>
+        <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Как читать</strong><p>Типы и число аргументов взяты из кода игры. Имена — из <a href="https://github.com/modpapi/scripthook-vi">ScriptHook VI</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>); хеш и RVA сверены с этой сборкой, достоверность указана там; 4766 нативов без имени: для них страница показывает выводы из кода с методом и измеренной точностью и сообщает, если эффект не установлен. «Эффект проверен» — изменение показало другое чтение; «выполнена» — лишь то, что вызов прошёл и вернул значение. Группы — блоки адресов, в каждой несколько пространств имён.</p></div></div>
+        <h2 class="native-sub">ПО ЗАДАЧАМ</h2>
+        <div class="native-topics" id="native-topics"></div>
+        <h2 class="native-sub">ПРОСТРАНСТВА ИМЁН</h2>
+        <div class="table-wrap"><table><thead><tr><th>Пространство</th><th>С именем</th><th>Что содержит</th></tr></thead><tbody id="native-spaces"></tbody></table></div>
       </section>
       <section id="native-main">
         <div class="native-filters">
-          <label>Подтверждение <select id="f-evidence"><option value="">Все</option><option value="named">Только с именем</option><option value="live">Выполнено из C#</option><option value="run">Натив выполнен в игре</option><option value="static">Только статический анализ</option><option value="third">Стороннее имя</option><option value="infer">Типы выведены, без имени</option><option value="sim">Проверено с имитацией движка</option></select></label>
-          <label>Возврат <select id="f-return"><option value="">Все</option><option value="n">не обнаружен</option><option value="i">int32</option><option value="b">bool</option><option value="f">float</option><option value="q">64 бита</option><option value="x">16 байт</option></select></label>
-          <label>Параметр <select id="f-param"><option value="">Все</option><option value="P">пед</option><option value="V">транспорт</option><option value="EDF">CEntity, CDynamicEntity или fwEntity</option><option value="O">объект</option><option value="UR">другая ссылка</option><option value="v">Vector3</option><option value="x">неоднозначные 16 байт</option><option value="i">int32</option><option value="b">bool</option><option value="f">float</option><option value="q">64 бита</option></select></label>
+          <label>Подтверждение <select id="f-evidence"><option value="">Все</option><option value="named">Только с именем</option><option value="confirm">Эффект проверен в игре</option><option value="tried">Выполнена в игре</option><option value="refused">Отклоняется мостом</option><option value="live">Выполнено из C#</option><option value="run">Натив выполнен в игре</option><option value="static">Только статический анализ</option><option value="third">Стороннее имя</option><option value="infer">Типы выведены, без имени</option><option value="sim">Проверено с имитацией движка</option></select></label>
+          <label>Возврат <select id="f-return"><option value="">Все</option><option value="n">нет</option><option value="b">bool</option><option value="i">int32</option><option value="h">хеш</option><option value="f">float</option><option value="q">64 бита</option><option value="v">Vector3</option><option value="EPVO">сущность</option></select></label>
+          <label>Параметр <select id="f-param"><option value="">Все</option><option value="P">пед</option><option value="V">транспорт</option><option value="O">объект</option><option value="E">сущность</option><option value="v">Vector3</option><option value="i">int32</option><option value="h">хеш</option><option value="b">bool</option><option value="f">float</option><option value="q">64 бита</option><option value="IHBFW">выход</option><option value="psA">указатель или строка</option></select></label>
+          <label>Пространство имён <select id="f-space"><option value="">Все</option></select></label>
           <label class="native-check"><input id="f-callable" type="checkbox"> Только то, что может передать CallNativeAsync</label>
         </div>
         <p class="native-count" id="native-count" aria-live="polite"></p>

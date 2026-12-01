@@ -49,7 +49,14 @@ window.VITA_INFO = {
       ["GetMissionsAsync()", "Task<MissionState>", "live", ["Hashes de conteúdo e telemetria ativos; somente leitura.", "Active content and telemetry hashes; read-only.", "Хеши активного контента и телеметрии; только чтение."], "mission.state"],
       ["CreateNpcAsync(Pose at, ulong? model = null)", "Task<Npc>", "live", ["Cria um NPC só no jogo deste jogador; sem modelo, usa o do próprio jogador.", "Creates an NPC only in this player's game; with no model, the player's own.", "Создаёт NPC только в игре этого игрока; без модели — модель самого игрока."], "npc.create"],
       ["CreateVehicleAsync(ulong modelHash, Pose at)", "Task<Vehicle>", "live", ["Cria um veículo de qualquer modelo.", "Creates a vehicle of any model.", "Создаёт транспорт любой модели."], "vehicle.create"],
-      ["CallNativeAsync(ulong hash, params object[] args)", "Task<NativeResult>", "none", ["Chama uma native pelo hash. Exige --allow-natives e pode derrubar o jogo.", "Calls a native by hash. Requires --allow-natives and can crash the game.", "Вызывает натив по хешу. Нужен --allow-natives; может обрушить игру."], "native.call"]
+      ["CallNativeAsync(ulong hash, params object?[] args)", "Task<NativeResult>", "live", ["Chama uma native pelo hash (NativeHash) ou pelo nome, com os tipos conferidos. Exige --allow-natives e pode derrubar o jogo.", "Calls a native by hash (NativeHash) or by name, with its types checked. Requires --allow-natives and can crash the game.", "Вызывает натив по хешу (NativeHash) или имени с проверкой типов. Нужен --allow-natives; может обрушить игру."], "native.call"]
+    ] },
+    { ns: "NativeInfo", items: [
+      ["All", "IReadOnlyCollection<NativeInfo>", "server", ["As 6.819 natives da build.", "The build's 6,819 natives.", "6819 нативов сборки."]],
+      ["Find(string name)", "NativeInfo?", "server", ["Por nome; maiúsculas e o “_” inicial não importam. Também por hash.", "By name; case and the leading “_” do not matter. Also by hash.", "По имени; регистр и начальный «_» не важны. Также по хешу."]],
+      ["Signature", "string", "server", ["Assinatura legível, com tipos e parâmetros.", "Readable signature, with types and parameters.", "Читаемая сигнатура с типами и параметрами."]],
+      ["Likely", "string?", "server", ["O que a análise sugere sobre uma native sem nome.", "What the analysis suggests about an unnamed native.", "Что анализ предполагает о нативе без имени."]],
+      ["Callable", "bool", "server", ["A ponte aceita executá-la; Refusal diz por que não.", "The bridge accepts running it; Refusal says why not.", "Мост готов её выполнить; Refusal объясняет отказ."]]
     ] },
     { ns: "Npc", items: [
       ["GoToAsync(Vector3 to, float speed = 1)", "Task", "live", ["Linha reta; velocidade de 0,5 a 3.", "Straight line; speed 0.5 to 3.", "По прямой; скорость 0,5–3."], "npc.go_to"],
@@ -194,7 +201,5 @@ window.VITA_INFO = {
     "3bd903475a3c78c9": { name: "SET_ENTITY_INVINCIBLE", ev: "run", params: ["entity", "toggle"], doc: "re",
       text: ["Em peds, liga ou desliga a flag 1; com ela, APPLY_DAMAGE_TO_PED não reduziu a vida. Outros danos não foram medidos.", "On peds, sets or clears flag 1; with it, APPLY_DAMAGE_TO_PED did not reduce health. Other damage was not measured.", "Для педов ставит или снимает флаг 1; с ним APPLY_DAMAGE_TO_PED не уменьшал здоровье. Другой урон не измерялся."] }
   },
-  // Rótulo só para grupos com natives identificadas; é uma pista, não o namespace original.
-  groupHints: { "3c04080": "ENTITY", "44bbcb0": "TASK", "4a7e1c0": "VEHICLE", "4bc60c0": "PED", "4bf0670": "PED" },
   docs: { re: "../reverse-engineering.md", ev: "../evidence/csharp-game-api-static-20261129.md" }
 };

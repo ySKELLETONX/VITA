@@ -1,7 +1,7 @@
 // Gerado por tools/build_native_names.py; não editar.
-// GTA VI NativeDB from ScriptHook VI (https://github.com/modpapi/scripthook-vi, 57b1946d1a72ef055766ac76f2145151ee53feb6), licensed under CC BY 4.0
+// GTA VI NativeDB from ScriptHook VI (https://github.com/modpapi/scripthook-vi, 505c54aa90cecba32b4bcf3b325e5c89a20ca0d6), licensed under CC BY 4.0
 // (https://creativecommons.org/licenses/by/4.0/). Changed: subset of fields, converted to JS.
-window.VITA_NAMES = {"source":"https://github.com/modpapi/scripthook-vi","commit":"57b1946d1a72ef055766ac76f2145151ee53feb6","license":"CC BY 4.0","levels":["verified-high","verified-medium","verified-descriptive","verified-deny","corroborated","inferred-high","inferred-medium","guide","guide-order-conflict"],
+window.VITA_NAMES = {"source":"https://github.com/modpapi/scripthook-vi","commit":"505c54aa90cecba32b4bcf3b325e5c89a20ca0d6","license":"CC BY 4.0","levels":["verified-high","verified-medium","verified-descriptive","verified-deny","corroborated","inferred-high","inferred-medium","guide","guide-order-conflict"],
 "names":{"0010e854b0fa91e5":["TASK_FORCE_MOTION_STATE","TASK",4],
 "0045375eef69681d":["DOES_PLAYER_VEH_HAVE_RADIO","AUDIO",4],
 "004f7197441a49c1":["_GET_GROUND_Z_AND_MATERIAL_FOR_3D_COORD","MISC",7],

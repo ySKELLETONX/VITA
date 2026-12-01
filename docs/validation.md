@@ -314,3 +314,16 @@ Não verificado: duas máquinas, rede real, Linux, CI desta árvore, launcher co
 Defeitos achados na revisão e corrigidos, com teste: outro nickname já registrado do mesmo segredo entrava apesar do banimento; com contas desligadas, banir por id gravava um banimento nunca consultado; dois ingressos simultâneos com o mesmo nickname passavam durante a admissão do script; morte por `SetHealthAsync(0)` mantinha a tarefa da entidade. Corrigido sem teste próprio: a sessão antiga do dono caía antes de o script aceitar a nova.
 
 Não verificado: o jogo, duas máquinas e o CI desta árvore.
+
+## Catálogo de natives — 01/12/2026
+
+| Verificação | Resultado |
+| --- | --- |
+| Exemplos C# da referência | Os 5.782 gerados compilam e passam pela conferência de tipos do `NativeInfo` |
+| Ponte | Codificação, recusas, referências, saídas e trechos nativos cobertos em `tests/bridge/test_engine_api.py` |
+| Servidor | `tests/gamemodes/script-host.test.mjs`: argumentos, saídas, `NativeRef`, recusas e resposta de outra forma |
+| Jogo | 897 natives executadas, 35 com efeito conferido, 2 quedas explicadas; `NativesDemo` de ponta a ponta ([engenharia reversa](reverse-engineering.md#catálogo-de-natives-01122026)) |
+| Páginas | `natives*.html` renderizadas no Edge sem janela, sem erro de script |
+| Natives sem nome | Deduções de `native_infer.py` com precisão medida por nomes escondidos; 4.311 das 4.766 receberam ao menos uma; 24 cálculos identificados pelo resultado e 25 funções vazias |
+
+Não verificado: as demais natives, dois jogos e o launcher com natives. O efeito exato da maioria das 4.766 sem nome não foi determinado.

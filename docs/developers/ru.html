@@ -108,7 +108,7 @@
             <span class="meta-chip"><span class="chip-dot"></span> API доступен</span>
             <span>.NET 8</span><span class="meta-separator">·</span><span>Постоянный хост</span><span class="meta-separator">·</span><span>Протоколы v4–v8</span>
           </div>
-          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Испытано на одном ПК</strong><p>Команды C# выполнялись в одной игре 29.11.2026, а общий мир — в двух играх на одном ПК 30.11.2026. Две машины, реальная сеть, много настоящих игроков и нативы из C# не проверены. Подтверждения — в разделах <a href="#operacoes">игровые операции</a> и <a href="#mundo-compartilhado">общий мир</a>.</p></div></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Испытано на одном ПК</strong><p>Команды C# выполнялись в одной игре 29.11.2026, а общий мир — в двух играх на одном ПК 30.11.2026. Две машины, реальная сеть, много настоящих игроков и большинство нативов не проверены. Подтверждения — в разделах <a href="#operacoes">игровые операции</a> и <a href="#mundo-compartilhado">общий мир</a>.</p></div></div>
         </section>
 
         <section class="doc-section" id="novidades" data-title="Новое">
@@ -116,6 +116,7 @@
           <h2>Новое на 30.11.2026</h2>
           <p>Протокол v8 добавляет мир комнаты. Клиенты v4–v7 по-прежнему принимаются, но ничего из этого не видят.</p>
           <div class="table-wrap"><table><thead><tr><th>Новое</th><th>Что изменилось</th></tr></thead><tbody>
+            <tr><td><a href="#natives">Нативы</a></td><td>6819 нативов сборки с сигнатурой, пояснением, примером и подтверждением; вызов по имени, объекты в любой позиции, выходы и <code>NativeRef</code>. Добавлено 01.12.2026.</td></tr>
             <tr><td><a href="#mundo-compartilhado">Общий мир</a></td><td>Время, погода, трафик, пешеходы, полиция и скрытые объекты комнаты, в том числе для вошедших позже.</td></tr>
             <tr><td><a href="#entidades-sala">Объекты комнаты</a></td><td>NPC, транспорт и объекты видны всем; здоровье хранит сервер, а владение переходит между клиентами.</td></tr>
             <tr><td><a href="#combate">Бой</a></td><td>Оружие в руках клона (32 вида) и урон между игроками, по умолчанию выключенный.</td></tr>
@@ -262,7 +263,7 @@ public sealed class MyMode : GameScript
             <tr><td><code>GetMissionsAsync()</code></td><td><code>MissionState</code>: активные хеши без имён. Только чтение.</td></tr>
             <tr><td><code>CreateNpcAsync(at, model)</code></td><td>Создаёт <a href="#npcs-veiculos"><code>Npc</code></a>. Модель необязательна.</td></tr>
             <tr><td><code>CreateVehicleAsync(modelHash, at)</code></td><td>Создаёт <a href="#npcs-veiculos"><code>Vehicle</code></a>.</td></tr>
-            <tr><td><code>CallNativeAsync(hash, args)</code></td><td>Вызывает <a href="#natives">натив</a> поддерживаемой сборки.</td></tr>
+            <tr><td><code>CallNativeAsync(hash | name, args)</code></td><td>Вызывает <a href="#natives">натив</a> по хешу или имени с проверкой типов.</td></tr>
             <tr><td><code>CommandAsync(op, args)</code></td><td>Отправляет операцию по имени и возвращает <code>JsonElement</code>.</td></tr>
           </tbody></table></div>
           <p class="note">Мост на Python только записывает сообщения в свой лог и пока не показывает их в игре. Дальняя телепортация занимает около 25 секунд, а срок по умолчанию — 10: увеличьте <code>VITA_COMMAND_TIMEOUT_MS</code>. Метода выдачи оружия игроку нет: наборы оружия подействовали только на NPC и клонов.</p>
@@ -290,7 +291,7 @@ public sealed class MyMode : GameScript
             <tr><td><code>GameEntity.SetHealthAsync</code></td><td><code>entity.set_health</code></td><td><span class="tag tag-run">выполнено из C#</span> несмертельно, только педы</td><td>Здоровье 0, смертельный урон или здоровье транспорта: <code>--allow-unverified</code></td></tr>
             <tr><td><code>Npc.DamageAsync</code></td><td><code>npc.damage</code></td><td><span class="tag tag-run">выполнено из C#</span> несмертельно, только педы</td><td>Здоровье 0, смертельный урон или здоровье транспорта: <code>--allow-unverified</code></td></tr>
             <tr><td><code>Npc.GiveWeaponsAsync</code></td><td><code>npc.weapon</code></td><td><span class="tag tag-run">выполнено в игре</span> вне C#</td><td>Набор оружия игры; на игрока не действует</td></tr>
-            <tr><td><code>CallNativeAsync</code></td><td><code>native.call</code></td><td><span class="tag tag-none">не выполнялось</span></td><td><code>--allow-natives</code></td></tr>
+            <tr><td><code>CallNativeAsync</code></td><td><code>native.call</code></td><td><span class="tag tag-run">выполнено из C#</span></td><td><code>--allow-natives</code></td></tr>
           </tbody></table></div>
           <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Параметры исполнителя</strong><p><code>--allow-unverified</code> и <code>--allow-natives</code> — параметры моста, требующие <code>--engine-teleport</code>. <code>--allow-unverified</code> разрешает здоровье 0, смертельный урон, здоровье транспорта и места 3–15, которые ни разу не выполнялись; <code>--allow-natives</code> разрешает любой натив. Оба параметра могут обрушить игру; решение принимает владелец каждого клиента. <code>Supports</code> сообщает об операции, а не об этих ограничениях: неразрешённые значения завершаются ошибкой <code>unsupported</code>. См. <a href="../evidence/csharp-game-api-static-20261129.md">подтверждения и испытание в игре</a> (на португальском).</p></div></div>
         </section>
@@ -470,23 +471,30 @@ await player.Ui.NotifyAsync("Bem-vindo!", UiNotice.Success, 5);</code></pre></di
 
         <section class="doc-section" id="natives" data-title="Хост: нативы">
           <div class="section-kicker">ПОСТОЯННЫЙ ХОСТ</div>
-          <h2>Нативы по хешу</h2>
-          <p><code>CallNativeAsync</code> принимает 64-битный хеш из <a href="../../tools/natives_e95020b2.json">таблицы сборки</a>, где 6831 запись; у 6819 есть полный шаблон натива, они включены в справочник. Сервер не отправляет адреса.</p>
-          <div class="table-wrap"><table><thead><tr><th>Аргумент C#</th><th>Отправляемый тип</th></tr></thead><tbody>
-            <tr><td><code>int</code>, <code>uint</code>, <code>bool</code></td><td><code>int</code></td></tr>
-            <tr><td>конечный <code>float</code></td><td><code>float</code></td></tr>
-            <tr><td>конечный <code>Vector3</code></td><td><code>vec3</code>, занимает два слота</td></tr>
-            <tr><td><code>NativeArg.LocalPed</code></td><td>Пед игрока; только первым аргументом</td></tr>
-            <tr><td><code>NativeArg.Entity(entity)</code></td><td>Объект, созданный командой; только первым аргументом</td></tr>
+          <h2>Нативы</h2>
+          <p><code>CallNativeAsync</code> вызывает натив сборки в игре одного игрока — по хешу (<code>NativeHash.NAMESPACE.NAME</code>) или по имени. В каталоге 6819 нативов сборки; вызвать можно 5782. Число и типы проверяются на сервере и ещё раз в мосте; сервер не передаёт ни адресов, ни байтов ссылок.</p>
+          <div class="table-wrap"><table><thead><tr><th>Параметр</th><th>Что передать</th></tr></thead><tbody>
+            <tr><td>int, hash, bool, float</td><td><code>int</code>, <code>uint</code>, <code>bool</code>, <code>float</code>; хеш — <code>GameHash.Joaat</code></td></tr>
+            <tr><td>long (64 бита)</td><td><code>long</code> или <code>ulong</code>; модель — <code>GameHash.Model</code></td></tr>
+            <tr><td>Vector3</td><td>конечный <code>Vector3</code></td></tr>
+            <tr><td>Ped, Vehicle, Object, Entity</td><td><code>NativeArg.LocalPed</code>, <code>Npc</code> или <code>Vehicle</code> этого игрока, <code>NativeRef</code> или <code>NativeArg.Null</code>, в любой позиции</td></tr>
+            <tr><td>out …</td><td><code>NativeArg.Out</code>; читайте <code>result.Outs</code> по порядку</td></tr>
           </tbody></table></div>
-          <p>Допускается до 12 аргументов. <code>NativeResult</code> содержит <code>Raw</code>, <code>AsInt</code>, <code>AsBool</code> и <code>AsFloat</code>. Аргументы других типов вызывают <code>ArgumentException</code>.</p>
-          <div class="code-block"><div class="code-head"><span>Вызов с объектом</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>private static async Task&lt;int&gt; ReadIntAsync(Player player, ulong hash, GameEntity entity)
+          <p><code>NativeResult</code>: <code>AsInt</code>, <code>AsHash</code>, <code>AsBool</code>, <code>AsFloat</code>, <code>AsLong</code>, <code>AsVector3</code>, <code>AsEntity</code> (<code>NativeRef</code>, годится только как аргумент и только в сессии игрока) и <code>Outs</code>. <code>NativeInfo.Find(имя)</code> показывает сигнатуру, параметры и можно ли вызвать. Значение другого типа вызывает <code>ArgumentException</code>.</p>
+          <div class="code-block"><div class="code-head"><span>Запрос, выход и возвращённый объект</span><button type="button" class="copy-button" aria-label="Копировать код">Копировать</button></div><pre><code>private static async Task NativesAsync(Player player, Npc npc, Vehicle car)
 {
-    var result = await player.CallNativeAsync(hash, NativeArg.Entity(entity));
-    return result.AsInt;
+    var at = await player.CallNativeAsync(NativeHash.ENTITY.GET_ENTITY_COORDS, NativeArg.LocalPed, true);
+    var ground = await player.CallNativeAsync("GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD", at.AsVector3, NativeArg.Out, NativeArg.Out);
+
+    await player.CallNativeAsync(NativeHash.PED.SET_PED_INTO_VEHICLE, npc, car, 0);
+    await Task.Delay(1500);
+    var ride = await player.CallNativeAsync(NativeHash.PED.GET_VEHICLE_PED_IS_USING, npc, false);
+    await player.CallNativeAsync(NativeHash.VEHICLE.SET_VEHICLE_FORWARD_SPEED, ride.AsEntity, 8f, false);
+
+    Server.Log($"{at.AsVector3} {ground.AsBool} {NativeInfo.Find("SET_VEHICLE_FIXED")!.Signature}");
 }</code></pre></div>
-          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Может обрушить игру</strong><p>Сигнатура не проверяется. Нативы, зависящие от потока скрипта, тоже роняют игру: так произошло с <code>PAUSE_CLOCK</code>, теперь она отклоняется с <code>needs_script_thread</code>; могут быть и другие. Универсальный вызов ни разу не выполнялся в игре, а связь этих хешей с используемыми в байт-коде не доказана.</p></div></div>
-          <div class="end-links"><a href="./natives.ru.html">Открыть справочник нативов</a></div>
+          <div class="callout callout-important"><div class="callout-icon" aria-hidden="true">!</div><div><strong>Отказы и риск</strong><p>Отклоняются до игры: <code>needs_script_thread</code> (511 нативов, обращающихся к потоку скрипта), <code>known_crash</code> (обрушил игру в испытании), <code>unsupported_native</code> (структура, строка скрипта или более 16 байт) и <code>too_large</code>. От моста: <code>invalid_handle</code>, <code>wrong_entity_type</code>, <code>invalid_result</code>, <code>game_timeout</code>. Неверное значение всё же может обрушить игру. 01.12.2026 в одной игре выполнено 897 нативов, у 35 эффект проверен чтением; пример <a href="../../gamemodes/csharp/NativesDemo/NativesDemo.cs">NativesDemo</a> прошёл целиком.</p></div></div>
+          <div class="end-links"><a href="./natives.ru.html">Открыть справочник: назначение и использование каждого натива</a></div>
         </section>
 
         <section class="doc-section" id="erros" data-title="Хост: ошибки команд">
@@ -745,7 +753,7 @@ VITA_FREEROAM_MAX_PLAYERS=16</code></pre></div>
 dotnet publish gamemodes/csharp/PrivateLobby/PrivateLobby.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-Vita.ps1</code></pre></div>
           <p>Хост проверяет <a href="../../tests/gamemodes/script-host.test.mjs">script-host.test.mjs</a>: память, таймеры, хранилище, допуск, сопоставление команд, сроки, перезапуск и политику позиции. Мир v8 проверяют <a href="../../tests/conformance/shared-world.test.mjs">shared-world.test.mjs</a> и <a href="../../tests/bridge/test_world_sync.py">test_world_sync.py</a>. Исполнитель проверяет <a href="../../tests/bridge/test_engine_api.py">test_engine_api.py</a> с имитацией игры, а его связь с мостом — <a href="../../tests/bridge/test_commands.py">test_commands.py</a>; оба запускаются через <code>python -m unittest</code>. О Runner см. <a href="../csharp-gamemodes.md">техническое руководство</a> (на португальском).</p>
-          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Что тесты не охватывают</strong><p>Автоматические тесты не используют GTA VI; испытания в игре были ручными, до двух игр на одном ПК. Одна сессия с неподвижными персонажами длилась 58 минут без сбоев. Две машины, реальная сеть, Linux, нативы из C# и полный запуск через лаунчер с игрой не проверены. Результаты с датами — в <a href="../validation.md">validation.md</a> (на португальском).</p></div></div>
+          <div class="callout callout-neutral"><div class="callout-icon" aria-hidden="true">i</div><div><strong>Что тесты не охватывают</strong><p>Автоматические тесты не используют GTA VI; испытания в игре были ручными, до двух игр на одном ПК. Одна сессия с неподвижными персонажами длилась 58 минут без сбоев. Две машины, реальная сеть, Linux, большинство нативов и полный запуск через лаунчер с игрой не проверены. Результаты с датами — в <a href="../validation.md">validation.md</a> (на португальском).</p></div></div>
         </section>
 
         <section class="doc-section" id="ativar" data-title="Запуск на сервере">

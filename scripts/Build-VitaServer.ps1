@@ -42,6 +42,7 @@ $projects = [ordered]@{
     "$V\gamemodes\csharp\Sandbox\Sandbox.csproj" = "$stage\gamemodes\csharp\Sandbox"
     "$V\gamemodes\csharp\WorldDemo\WorldDemo.csproj" = "$stage\gamemodes\csharp\WorldDemo"
     "$V\gamemodes\csharp\Characters\Characters.csproj" = "$stage\gamemodes\csharp\Characters"
+    "$V\gamemodes\csharp\NativesDemo\NativesDemo.csproj" = "$stage\gamemodes\csharp\NativesDemo"
     "$V\tests\gamemodes\CSharpFixtures\CSharpFixtures.csproj" = "$stage\fixtures\fixture"
     "$V\tests\gamemodes\CSharpAsyncFixture\CSharpAsyncFixture.csproj" = "$stage\fixtures\async-fixture"
     "$V\tests\gamemodes\CSharpHostFixture\CSharpHostFixture.csproj" = "$stage\fixtures\host-fixture"

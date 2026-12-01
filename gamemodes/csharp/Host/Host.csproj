@@ -6,4 +6,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup><EmbeddedResource Include="../../../tools/native_catalog_e95020b2.json" LogicalName="native_catalog.json" /></ItemGroup>
 </Project>

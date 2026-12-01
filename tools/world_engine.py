@@ -102,7 +102,7 @@ class WorldEngine:
     # ---- chamadas ----------------------------------------------------------
     def call(self, handler, args: bytes, nargs, timeout=2.0) -> bool:
         """Native sem entidade: um salto tira a referência que o stub põe nos 16 primeiros bytes."""
-        from vita_engine_api import THUNK
+        from native_call import THUNK
         p = self.e.p
         if self.thunk is None:
             self.thunk = p.alloc(0x1000)
@@ -112,7 +112,7 @@ class WorldEngine:
 
     def call_value(self, handler, args: bytes, nargs, timeout=2.0):
         """Como call(), devolvendo o retorno (u64) ou None."""
-        from vita_engine_api import THUNK
+        from native_call import THUNK
         p = self.e.p
         if self.thunk is None:
             self.thunk = p.alloc(0x1000)

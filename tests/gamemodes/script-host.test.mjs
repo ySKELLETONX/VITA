@@ -86,9 +86,8 @@ test('game commands are correlated and errors are reported', options, async () =
     assert.deepEqual([c3.op, c3.args], ['npc.damage', { handle: 12, amount: 5 }]);
     await answer(p, c3, null);
     const c4 = await next(p, 'game_command');
-    assert.deepEqual(c4.args, { hash: '0x742054ea53d89812', args: [{ t: 'entity', v: 12 }, { t: 'int', v: 5 },
-      { t: 'float', v: 1.5 }, { t: 'vec3', v: [1, 2, 3] }, { t: 'int', v: 1 }] });
-    await answer(p, c4, '000000000000002a');
+    assert.deepEqual(c4.args, { hash: '0x158c3f087dc97878', args: [{ t: 'entity', v: 12 }] });
+    await answer(p, c4, { raw: '000000000000002a' });
     assert.equal(await text(p), 'npc=12 native=42');
     assert.equal(await text(p), 'error=unsupported'); // vehicle.create was never announced
     assert.ok(!other.inbox.some(m => m.type === 'game_command'));
@@ -316,5 +315,27 @@ test('two joins with one nickname, at once: the script may accept both, the serv
       return peer.receive(8000);
     }));
     assert.deepEqual(firsts.map(m => m.code ?? m.type).sort(), ['name_in_use', 'name_in_use', 'welcome']);
+  } finally { await server.stop(); }
+});
+
+test('natives: the catalog checks types before anything reaches the game', options, async () => {
+  const server = await host();
+  try {
+    const p = await enter(server, 'Natives', { ops: OPS });
+    const reply = async (args, value) => {
+      const c = await next(p, 'game_command');
+      assert.deepEqual([c.op, c.args.args], ['native.call', args]);
+      await answer(p, c, value);
+    };
+    await reply([{ t: 'local_ped', v: 0 }, { t: 'int', v: 1 }], { vec: [1.5, 2, 3] });
+    await reply([{ t: 'local_ped', v: 0 }, { t: 'int', v: 0 }], { ref: 7 });
+    await reply([{ t: 'vec3', v: [1.5, 2, 3] }, { t: 'out', v: 0 }, { t: 'out', v: 0 }], { raw: '0000000000000001', out: [[0, 0, 4], [0, 0, 1]] });
+    await reply([{ t: 'ref', v: 7 }, { t: 'float', v: 8 }, { t: 'int', v: 0 }], {});
+    assert.equal(await text(p), '1 7 True 2');
+    assert.equal(await text(p), 'needs_script_thread,unknown_native,unsupported_native,argument,argument,argument,argument');
+    const q = await enter(server, 'Natives', { ops: OPS });
+    const c = await next(q, 'game_command');
+    await answer(q, c, '000000000000002a'); // an answer of another shape
+    assert.equal(await text(q), 'error=invalid_result');
   } finally { await server.stop(); }
 });

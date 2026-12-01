@@ -8,9 +8,9 @@ Build e95020b2... Cada operação é de um de dois níveis:
 - UNVERIFIED: nunca executado por este projeto (vida 0, dano letal, vida de veículo,
   assentos 3+). Recusado sem allow_unverified=True (--allow-unverified).
 
-`native.call` chama um handler arbitrário da build pelo hash; assinatura errada pode
-derrubar o jogo. Só é anunciado com allow_natives=True (--allow-natives). O servidor
-não pode enviar endereços: o hash é procurado em natives_e95020b2.json.
+`native.call` chama uma native da build pelo hash, com os argumentos conferidos pelo catálogo
+(native_call.py). Ainda assim pode derrubar o jogo, e por isso só é anunciado com
+allow_natives=True (--allow-natives). O servidor não pode enviar endereços.
 
 Evidência estática de vida e dano: docs/evidence/csharp-game-api-static-20261129.md
 """
@@ -24,20 +24,14 @@ import struct
 import threading
 import time
 
+import native_call as nc
 from puppet_ctl import engine_heading
 from vita_ui import UiError, UiProcess
 
 GET_ENTITY_HEALTH, SET_ENTITY_HEALTH, DAMAGE_PED = 0x3C09F50, 0x3C13BE0, 0x4BD88B0
-# mov rax,[rcx]; mov rdx,[rax+10h]; add rax,18h; mov [rcx],rax; jmp rdx
-# args: +0 referência (gravada pelo stub), +0x10 handler, +0x18 argumentos da native.
-THUNK = bytes.fromhex("488b01488b50104883c018488901ffe2")
 MAX_NPCS, MAX_VEHICLES, MAX_HEALTH, TIMEOUT, VEHICLE_TIMEOUT = 32, 16, 100_000, 5.0, 7.0
 SPAWN_TIMEOUT = 8.0                                        # s, com streaming do modelo
 GIVE_COLLECTION, LOADOUT = 0x4A87EA0, 0x066532DD
-# Natives que só funcionam dentro de uma thread de script: fora dela derrubam o jogo.
-# PAUSE_CLOCK caiu em 0x29974e8 em 30/11/2026 (tools/research/script_context_check.py).
-NATIVE_DENY = frozenset((0x3CD53C0,))
-HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class CommandError(Exception):
@@ -77,7 +71,7 @@ class EngineApi:
         self.ui = ui
         self.handles: dict[int, tuple[int, int, str]] = {}  # handle -> (entidade, arquétipo, tipo)
         self.next_handle = 0
-        self.thunk = None
+        self.block = None
         self.ops = {"player.teleport": self.player_teleport, "mission.state": self.mission_state,
                     "npc.create": self.npc_create, "npc.go_to": self.npc_go_to, "npc.stand": self.npc_stand,
                     "npc.heading": self.npc_heading, "entity.delete": self.entity_delete,
@@ -92,9 +86,10 @@ class EngineApi:
             self.ops.update(ui.ops)  # janela acima do jogo; não toca na memória dele
         if allow_natives:
             if natives is None:
-                with open(os.path.join(HERE, "natives_e95020b2.json"), encoding="utf-8") as f:
-                    natives = {int(k, 16): int(v, 16) for k, v in json.load(f)["handlers"].items()}
+                natives = nc.load()
             self.natives = natives
+            self.refs: dict[int, tuple[bytes, str]] = {}  # entidades devolvidas por natives
+            self.next_ref = self.out_frame = 0
             self.ops["native.call"] = self.native_call
 
     def execute(self, op, args):
@@ -104,7 +99,7 @@ class EngineApi:
             return False, "unsupported", None
         try:
             return True, "", f(args)
-        except (CommandError, UiError) as e:
+        except (CommandError, UiError, nc.NativeError) as e:
             return False, str(e), None
         except (OSError, KeyError, TypeError, ValueError, OverflowError, struct.error):
             return False, "adapter_error", None
@@ -142,8 +137,8 @@ class EngineApi:
             raise CommandError("wrong_entity_type")
         return ent
 
-    def call(self, ped, func, args=b"", nargs=2):
-        """Chama func(ctx) com a referência de ped nos 2 primeiros slots; devolve o retorno (u64)."""
+    def call(self, ped, func, args=b"", nargs=2, wide=False):
+        """Chama func(ctx) com a referência de ped nos 2 primeiros slots; devolve o retorno (u64, ou 16 bytes)."""
         ticket = self.engine.post(ped, 1, func, bytes(16) + args, 0, nargs)
         if ticket is None:
             raise CommandError("game_busy")
@@ -152,7 +147,7 @@ class EngineApi:
         while time.monotonic() < end:
             d, s, _ = struct.unpack("<3Q", self.engine.p.g.read(entry + 0x38, 24))
             if d != done:
-                return self.engine.p.q(entry + 0x70)
+                return self.engine.p.g.read(entry + 0x70, 16) if wide else self.engine.p.q(entry + 0x70)
             if s != skip:
                 raise CommandError("invalid_handle")  # o stub recusou: entidade não existe mais
             time.sleep(0.005)
@@ -309,38 +304,61 @@ class EngineApi:
         self.check(self.vehicles.seat(self.me(), veh, seat))
 
     def native_call(self, args):
-        rva = self.natives.get(int(args["hash"], 16))
-        if rva is None:
+        entry = self.natives.get(int(args["hash"], 16))
+        if entry is None:
             raise CommandError("unknown_native")
-        if rva in NATIVE_DENY:
-            raise CommandError("needs_script_thread")
+        if why := nc.refusal(entry):
+            raise CommandError(why)
+        sig, ret = entry[4:6]
         values = args["args"]
-        if not isinstance(values, list) or len(values) > 12:
+        if not isinstance(values, list) or len(values) > nc.MAX_ARGS:
             raise CommandError("invalid_command")
-        ped = None
-        if values and values[0]["t"] in ("local_ped", "entity"):
-            ped = self.me() if values[0]["t"] == "local_ped" else self.entity({"handle": values[0]["v"]})
-            values = values[1:]
-        out, slots = b"", 0
-        for a in values:
-            if a["t"] == "int":
-                out, slots = out + struct.pack("<q", integer(a, "v", -2**31, 2**32 - 1)), slots + 1
-            elif a["t"] == "float":
-                out, slots = out + struct.pack("<fI", num(a, "v", -3e38, 3e38), 0), slots + 1
-            elif a["t"] == "vec3" and len(a["v"]) == 3:
-                out += struct.pack("<3fI", *(num({"v": v}, "v", -3e38, 3e38) for v in a["v"]), 0)
-                slots += 2
-            else:
-                raise CommandError("invalid_command")  # entidade só como primeiro argumento
-        if len(out) > 0x68:
+        if sum(16 if t in "vPVOE" else 8 for t in sig) > 0x68:  # o mesmo limite, com ou sem entidade primeiro
             raise CommandError("too_large")
-        target = self.engine.p.g.base + rva
-        if ped is not None:
-            return f"{self.call(ped, target, out, slots + 2):016x}"
-        if self.thunk is None:
-            self.thunk = self.engine.p.alloc(0x1000)
-            self.engine.p.write(self.thunk, THUNK)
-        return f"{self.call(self.me(), self.thunk, struct.pack('<Q', target) + out, slots):016x}"
+        p, me = self.engine.p, self.me()
+        if self.block is None:
+            block = p.alloc(0x1000)
+            p.write(block, nc.THUNK)
+            p.write(block + nc.COPY_AT, nc.COPY_REF)
+            self.block = block
+        # Uma chamada que estourou o prazo ainda pode gravar no quadro dela: os quadros se revezam.
+        self.out_frame = (self.out_frame + 1) % nc.OUT_FRAMES
+        outs_at = self.block + nc.OUT_AT + nc.OUT_FRAME * self.out_frame
+        data, first, outs = nc.Args(self.refs, self.native_entity, self.native_reference, outs_at).encode(sig, values)
+        target, slots = p.g.base + int(entry[0], 16), len(data) // 8
+        if outs:
+            p.write(outs_at, bytes(nc.OUT_FRAME))
+        if first:
+            raw = self.call(first, target, data[16:], slots, True)
+        else:
+            raw = self.call(me, self.block, struct.pack("<Q", target) + data, slots, True)
+        result = nc.decode(ret, raw)
+        if outs:
+            frame = p.g.read(outs_at, nc.OUT_FRAME)
+            result["out"] = [nc.decode_out(t, frame[0x10 * i:]) for i, t in enumerate(outs)]
+        if ret in nc.ENTITY:
+            result["ref"] = self.native_keep(raw, ret)
+        return result
+
+    def native_entity(self, kind, handle):
+        if kind == "local_ped":
+            return self.me(), "P"
+        address = self.entity({"handle": handle})
+        return address, "V" if self.handles[handle][2] == "vehicle" else "P"
+
+    def native_reference(self, address):
+        """Referência de 16 bytes feita pelo jogo, na thread dele."""
+        return self.call(address, self.block + nc.COPY_AT, b"", 2, True)
+
+    def native_keep(self, raw, cls):
+        """Guarda a referência devolvida por uma native; 0 = nenhuma entidade."""
+        if not any(raw[:8]):
+            return 0
+        self.next_ref += 1
+        self.refs[self.next_ref] = raw, cls
+        if len(self.refs) > nc.MAX_REFS:
+            del self.refs[next(iter(self.refs))]
+        return self.next_ref
 
 
 class CommandWorker:
