@@ -208,6 +208,7 @@ test('the first start writes a closed, local configuration with its own token', 
     const config = readFileSync(path.join(folder, 'vita-server.env'), 'utf8');
     assert.match(config, /^VITA_JOIN_TOKEN=[0-9a-f]{64}\r$/m);
     assert.match(config, /^VITA_PUBLIC=0\r$/m);
+    assert.match(config, /^VITA_STORY_COMPLETE=0\r$/m);
     assert.match(config, /^VITA_BIND=127\.0\.0\.1:7788\r$/m);
     assert.doesNotMatch(first.log, /[0-9a-f]{64}/);
     assert.ok(existsSync(path.join(folder, 'vita.db')));

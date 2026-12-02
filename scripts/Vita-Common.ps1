@@ -53,3 +53,25 @@ function Assert-VitaCommand([string[]]$Names) {
     $missing = @($Names | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
     if ($missing) { throw "Instale e deixe no PATH: $($missing -join ', ')." }
 }
+
+# Seed de saves para o modo de historia do servidor (VITA_STORY_COMPLETE, campo server.story de /v1/status).
+# 'game' devolve o seed normal; 'completed' devolve VITA_STORY_SEED, gerado com tools\story_save.py a
+# partir do seed normal quando ainda nao existe. 'auto' pergunta ao servidor em $StatusUrl.
+function Get-VitaStorySeed {
+    param([Parameter(Mandatory)][string]$Seed, [Parameter(Mandatory)][string]$Runtime,
+        [ValidateSet('auto', 'game', 'completed')][string]$Story = 'auto', [string]$StatusUrl = 'http://127.0.0.1:7788/v1/status')
+    if ($Story -eq 'auto') {
+        try { $Story = [string](Invoke-RestMethod $StatusUrl -TimeoutSec 5).server.story } catch { $Story = 'game' }
+        if ($Story -ne 'completed') { $Story = 'game' }
+    }
+    if ($Story -eq 'game') { return $Seed }
+    $done = Get-VitaPath 'VITA_STORY_SEED' '' "$Runtime\seed-historia-concluida\saves"
+    if (-not (Test-Path -LiteralPath $done)) {
+        Assert-VitaCommand 'python', 'node'
+        $codec = Get-VitaPath 'VITA_SAVE_CODEC' '' -MustExist
+        python (Join-Path $VitaRoot 'tools\story_save.py') --seed $Seed --out $done --codec $codec
+        if ($LASTEXITCODE) { throw 'tools\story_save.py nao gerou o seed com a historia concluida.' }
+    }
+    Write-Host "Historia concluida (servidor): seed $done" -ForegroundColor Cyan
+    return $done
+}

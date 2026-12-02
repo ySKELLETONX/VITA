@@ -62,6 +62,7 @@ Pedido do operador em 30/11/2026. Protocolo v8; contrato em [shared-world.md](sh
 - **Clima:** feito — tipo e transição, medidos. Vento: velocidade e direção, lidas de volta no jogo (10 e 3 pedidos, 10,0 e 3,0 lidos).
 - **Hora:** feito — relógio, velocidade e congelamento, iguais para quem entra depois.
 - **Objetos no mapa:** feito — criar, mover, remover, ocultar e colisão, conferidos por leitura. Limite: objeto criado é fixo (sem física sincronizada).
+- **História concluída (02/12/2026):** feito — `VITA_STORY_COMPLETE=1` no servidor; save gerado por `tools/story_save.py` (codec do ViceForge) e aplicação no jogo aberto pela ponte (`tools/game_story.py`). Com o save: nenhuma missão nem conteúdo de missão ativo durante 5 minutos, 104 missões concluídas e todos os unlocks liberados. Limites: no jogo aberto o grafo de história continua rodando, e a ponte desativa de novo a cada 5 s; uma missão já iniciada não é interrompida; a névoa do mapa não é revelada. Com `VITA_START_SAVE`, o servidor publica o save inicial e o launcher joga sempre por um perfil isolado com ele, nunca pelo save do jogador; com o jogo já aberto, a entrada é recusada (`restart_required`). Nascer no aeroporto pelo save não funcionou; a chegada é pelo teleporte da ponte. Evidência em [engenharia reversa](reverse-engineering.md#história-concluída-02122026).
 
 ## 4. Plataforma semelhante ao MTA — quase completa
 

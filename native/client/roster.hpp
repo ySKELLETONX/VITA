@@ -104,9 +104,13 @@ class Roster {
   const std::optional<SpawnPoint>& spawn_point() const { return spawn_; }
   const std::map<std::string, PlayerState>& players() const { return known_; }
   int version() const { return version_; }
+  // v5+ welcome "story": true when the server runs with VITA_STORY_COMPLETE (finished story, no
+  // missions); the bridge applies it in the game. Servers older than the field mean false.
+  bool story_completed() const { return story_completed_; }
 
  private:
   int version_ = 0;
+  bool story_completed_ = false;
   bool advance(std::uint64_t tick, RosterResult& result);
   RosterResult snapshot(const Json& players, std::uint64_t tick);
   std::optional<std::string> local_;

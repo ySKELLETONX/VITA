@@ -21,6 +21,36 @@ const MAX_LIST: u64 = 1024 * 1024;
 const MAX_STATUS: u64 = 16 * 1024;
 const MAX_SERVERS: usize = 300;
 const MAX_MANUAL: usize = 50;
+/// The largest start save a server may announce (`VITA_START_SAVE`, native/server/start_save.hpp).
+const MAX_START_SAVE: u64 = 40 * 1024 * 1024;
+
+/// The saves folder the game plays from while a server with a start save is joined: never the
+/// player's own. Play reads it (launcher.rs), and the session clears it when it ends.
+static START_DATA: Mutex<Option<(String, PathBuf)>> = Mutex::new(None);
+
+/// The data folder (`VICTORY_DATA_DIR`) to play `repo` from, when a joined server set one.
+pub fn data_dir_for(repo: &str) -> Option<PathBuf> {
+    START_DATA
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|(r, _)| r == repo)
+        .map(|(_, data)| data.clone())
+}
+
+fn clear_start_data(repo: &str) {
+    let mut data = START_DATA.lock().unwrap();
+    if data.as_ref().is_some_and(|(r, _)| r == repo) {
+        *data = None;
+    }
+}
+
+/// The saves every player of a server starts from: its SHA-256 and size, from `/v1/status`.
+#[derive(Clone, Serialize, PartialEq, Debug)]
+struct StartSave {
+    sha256: String,
+    bytes: u64,
+}
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -48,6 +78,9 @@ struct Server {
     online: bool,
     ping_ms: Option<u64>,
     manual: bool,
+    /// The server decides how everyone starts (story finished, no missions): the launcher plays
+    /// from these saves in a profile of their own, not from the player's.
+    start_save: Option<StartSave>,
 }
 
 #[derive(Clone, Serialize)]
@@ -262,6 +295,7 @@ fn describe(url: &str, manual: bool, status: Option<&serde_json::Value>, ping: u
         online: false,
         ping_ms: None,
         manual,
+        start_save: None,
     };
     let Some(status) = status.filter(|s| s["project"] == "VITA") else {
         return server;
@@ -290,7 +324,102 @@ fn describe(url: &str, manual: bool, status: Option<&serde_json::Value>, ping: u
         .min(9999);
     server.max_players = about["max_players"].as_u64().unwrap_or(0).min(9999);
     server.entry_point = status["game"]["airport_engine_point_configured"] == true;
+    let start = &about["start_save"];
+    if let (Some(sha), Some(bytes)) = (start["sha256"].as_str(), start["bytes"].as_u64()) {
+        if sha.len() == 64
+            && sha
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && (16..=MAX_START_SAVE).contains(&bytes)
+        {
+            server.start_save = Some(StartSave {
+                sha256: sha.into(),
+                bytes,
+            });
+        }
+    }
     server
+}
+
+/// One folder or file name of a start save: what the server packs (start_save_segment).
+fn save_segment(s: &str) -> bool {
+    !s.is_empty()
+        && s != "."
+        && s != ".."
+        && s.len() <= 128
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-_~".contains(&b))
+}
+
+/// "VITASAVE", u32 version 1, u32 count, then per file u16 path length, path, u32 size, bytes.
+fn unpack_start_save(bytes: &[u8]) -> Option<Vec<(Vec<String>, &[u8])>> {
+    let mut at = 0usize;
+    let mut take = |n: usize| -> Option<&[u8]> {
+        let part = bytes.get(at..at.checked_add(n)?)?;
+        at += n;
+        Some(part)
+    };
+    let u32le = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    if take(8)? != b"VITASAVE" || u32le(take(4)?) != 1 {
+        return None;
+    }
+    let count = u32le(take(4)?) as usize;
+    if !(1..=256).contains(&count) {
+        return None;
+    }
+    let mut files = Vec::with_capacity(count);
+    for _ in 0..count {
+        let length = take(2)?;
+        let length = u16::from_le_bytes([length[0], length[1]]) as usize;
+        let path = std::str::from_utf8(take(length)?).ok()?;
+        let parts: Vec<String> = path.split('/').map(str::to_string).collect();
+        if !parts.iter().all(|p| save_segment(p)) {
+            return None;
+        }
+        let size = u32le(take(4)?) as usize;
+        files.push((parts, take(size)?));
+    }
+    drop(take);
+    (at == bytes.len()).then_some(files)
+}
+
+/// Downloads the server's start save, checks it against the announced SHA-256 and writes it to a
+/// fresh profile; returns the folder to play from (`VICTORY_DATA_DIR`).
+fn prepare_start_save(server: &Server, wanted: &StartSave) -> Result<PathBuf, String> {
+    let url = status_url(&server.url)
+        .and_then(|u| {
+            u.strip_suffix("status")
+                .map(|base| format!("{base}start-save"))
+        })
+        .ok_or("start_save")?;
+    let response = agent(30).get(&url).call().map_err(|_| "start_save")?;
+    let mut body = Vec::new();
+    response
+        .into_reader()
+        .take(MAX_START_SAVE + 1)
+        .read_to_end(&mut body)
+        .map_err(|_| "start_save")?;
+    let got = ring::digest::digest(&ring::digest::SHA256, &body);
+    let hex: String = got.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+    if body.len() as u64 != wanted.bytes || hex != wanted.sha256 {
+        return Err("start_save".into());
+    }
+    let files = unpack_start_save(&body).ok_or("start_save")?;
+    let profile = brand::local_base()
+        .join(brand::FOLDER)
+        .join("vita-profiles")
+        .join(&wanted.sha256[..16]);
+    // Fresh every time: the server's state, never what a previous session left behind.
+    let _ = std::fs::remove_dir_all(&profile);
+    let saves = profile.join("data").join("7952987A").join("saves");
+    for (parts, bytes) in files {
+        let path = parts.iter().fold(saves.clone(), |p, part| p.join(part));
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|_| "start_save")?;
+        }
+        std::fs::write(&path, bytes).map_err(|_| "start_save")?;
+    }
+    Ok(profile.join("data"))
 }
 
 fn probe(url: &str, manual: bool) -> Server {
@@ -563,6 +692,7 @@ fn session(
         }
         std::thread::sleep(Duration::from_millis(500));
     };
+    clear_start_data(&repo);
     {
         let mut s = vita.0.lock().unwrap();
         // Only this session's own state: the player may have started another one since.
@@ -692,6 +822,14 @@ pub fn vita_join(
     if !server.entry_point {
         return Err("entry_point".into());
     }
+    if let Some(start) = &server.start_save {
+        // The game must start from the server's saves: one already open plays the player's own.
+        if pid.is_some() {
+            return Err("restart_required".into());
+        }
+        let data = prepare_start_save(&server, start)?;
+        *START_DATA.lock().unwrap() = Some((repo.clone(), data));
+    }
     s.settings.project = Some(repo.clone());
     save(&s.settings);
     let cancel = Arc::new(AtomicBool::new(false));
@@ -733,6 +871,67 @@ pub fn vita_leave(vita: tauri::State<'_, Vita>, handle: tauri::AppHandle) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out = b"VITASAVE".to_vec();
+        out.extend(1u32.to_le_bytes());
+        out.extend((files.len() as u32).to_le_bytes());
+        for (path, bytes) in files {
+            out.extend((path.len() as u16).to_le_bytes());
+            out.extend(path.as_bytes());
+            out.extend((bytes.len() as u32).to_le_bytes());
+            out.extend(*bytes);
+        }
+        out
+    }
+
+    #[test]
+    fn a_start_save_unpacks_only_safe_relative_files() {
+        let good = pack(&[
+            ("0009/SARC0000~f3a9/v1/0", b"\x00\x01"),
+            ("0009/SARC0000~f3a9/v1/manifest", b"m"),
+        ]);
+        let files = unpack_start_save(&good).unwrap();
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].0, vec!["0009", "SARC0000~f3a9", "v1", "0"]);
+        assert_eq!(files[0].1, b"\x00\x01");
+        for bad in ["../x", "a/../b", "C:/x", "a\\b", "", "a//b", "a b"] {
+            assert!(unpack_start_save(&pack(&[(bad, b"x")])).is_none(), "{bad}");
+        }
+        let mut long = good.clone();
+        long.push(0);
+        assert!(unpack_start_save(&long).is_none());
+        assert!(unpack_start_save(&good[..good.len() - 1]).is_none());
+    }
+
+    #[test]
+    fn a_start_save_is_taken_only_with_a_sound_hash_and_size() {
+        let sha = "ab".repeat(32);
+        let status = |start: serde_json::Value| json!({"project": "VITA", "server": {"name": "S", "open": true, "start_save": start}, "game": {}});
+        let with = describe(
+            "ws://h:1/v1/ws",
+            false,
+            Some(&status(json!({"sha256": sha, "bytes": 300}))),
+            1,
+        );
+        assert_eq!(
+            with.start_save,
+            Some(StartSave {
+                sha256: sha.clone(),
+                bytes: 300
+            })
+        );
+        for start in [
+            json!(null),
+            json!({"sha256": "AB".repeat(32), "bytes": 300}),
+            json!({"sha256": sha, "bytes": MAX_START_SAVE + 1}),
+            json!({"sha256": "ab", "bytes": 300}),
+        ] {
+            assert!(describe("ws://h:1/v1/ws", false, Some(&status(start)), 1)
+                .start_save
+                .is_none());
+        }
+    }
 
     #[test]
     fn addresses_become_the_place_to_connect_and_to_ask() {

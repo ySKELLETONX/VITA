@@ -168,11 +168,28 @@ static void v6_messages_are_ordered_and_strict() {
   CHECK(v5.apply(message).error == RosterError::malformed);
 }
 
+static void v5_welcome_carries_the_story_mode() {
+  Roster old_server;
+  auto w = welcome(me, 8);
+  w["engine_respawn_point"] = nullptr;
+  CHECK(old_server.apply(w).ok() && !old_server.story_completed());  // no field: the game's own save
+  Roster done;
+  w["story"] = "completed";
+  CHECK(done.apply(w).ok() && done.story_completed());
+  Roster game;
+  w["story"] = "game";
+  CHECK(game.apply(w).ok() && !game.story_completed());
+  Roster bad;
+  w["story"] = "yes";
+  CHECK(bad.apply(w).error == RosterError::malformed && bad.apply(w).detail == "story");
+}
+
 int main() {
   spawn_update_respawn_and_leave_follow_the_server();
   omission_without_event_still_despawns();
   rejects_other_versions_malformed_input_and_surfaces_server_errors();
   v5_engine_poses_update_and_airport_is_carried_by_respawn();
+  v5_welcome_carries_the_story_mode();
   v6_messages_are_ordered_and_strict();
   v7_commands_are_strict();
   if (failures) { std::cerr << failures << " roster check(s) failed\n"; return 1; }

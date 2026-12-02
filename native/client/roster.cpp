@@ -141,6 +141,11 @@ RosterResult Roster::apply(const Json& m) {
             !engine_pose(erp["pose"], pose)) return failure(RosterError::malformed, "engine_respawn_point");
         spawn.engine = pose;
       }
+      if (m.contains("story")) {
+        const auto& story = m["story"];
+        if (!story.is_string() || (story != "game" && story != "completed")) return failure(RosterError::malformed, "story");
+        story_completed_ = story == "completed";
+      }
     }
     version_ = static_cast<int>(version);
     local_ = id;

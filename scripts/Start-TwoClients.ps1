@@ -4,7 +4,7 @@
   Requer vita-server saudável e nenhum victory.exe aberto. Saves anteriores são movidos, não apagados.
   Caminhos: vita-local.env (veja vita-local.env.example) ou os parâmetros.
 #>
-param([Parameter(Mandatory)][string]$OutDir, [string]$Runtime, [string]$Exe, [string]$VictoryRepo, [string]$Seed, [switch]$NoBridge, [int[]]$Clients = @(1, 2), [switch]$Add)
+param([Parameter(Mandatory)][string]$OutDir, [string]$Runtime, [string]$Exe, [string]$VictoryRepo, [string]$Seed, [ValidateSet('auto', 'game', 'completed')][string]$Story = 'auto', [switch]$NoBridge, [int[]]$Clients = @(1, 2), [switch]$Add)
 $ErrorActionPreference = 'Continue'
 $V = Split-Path $PSScriptRoot -Parent
 . "$PSScriptRoot\Vita-Common.ps1"
@@ -13,6 +13,7 @@ $Runtime = Get-VitaRuntime $Runtime
 $Exe = Get-VitaPath 'VITA_GAME_EXE' $Exe -MustExist
 $VictoryRepo = Get-VitaPath 'VITA_VICTORY_REPO' $VictoryRepo -MustExist
 $Seed = Get-VitaPath 'VITA_SEED' $Seed "$Runtime\seed-pos-prologo\saves" -MustExist
+$Seed = Get-VitaStorySeed -Seed $Seed -Runtime $Runtime -Story $Story   # VITA_STORY_COMPLETE do servidor
 $OutDir = Get-VitaPath 'OutDir' $OutDir
 $client = ConvertTo-VitaArgument "$V\scripts\Start-VitaClient.ps1"
 $running = @(Get-Process victory -ErrorAction SilentlyContinue | ForEach-Object Id)

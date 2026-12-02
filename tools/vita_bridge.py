@@ -56,6 +56,8 @@ REFUSED = {"unauthorized", "invalid_identity", "join_denied", "protocol_mismatch
            "identity_required", "too_many_names"}
 # Fim decidido pelo servidor: reconectar brigaria com ele (ou com a outra sessão do mesmo jogador).
 ENDED = {"kicked", "replaced"}
+STORY_EVERY = 5.0                              # s entre passadas do modo história concluída
+STORY_UNLOCK_EVERY = 120.0                     # s entre passadas de liberar tudo (28 mil entradas)
 NAME_WAIT = 20.0                               # s: a sessão caída do mesmo apelido ainda pode estar no servidor
 
 
@@ -195,6 +197,7 @@ class Bridge:
         self.g = Game(a.pid)
         self.w = Writer(self.g)
         self.engine = self.vehicles = self.cars = None
+        self.story_thread = None               # VITA_STORY_COMPLETE (welcome "story": "completed")
         self.version = 8
         self.send_spec = False                 # só se o servidor anunciar vehicle_appearance
         self.commands = None                   # CommandWorker da sessão v7 (vita_engine_api.py)
@@ -286,6 +289,31 @@ class Bridge:
             max_error_m=round(max(samples), 2))
         # Com SetPosition o jogador já pode andar; 25 m ainda detecta reversão por script.
         return max(samples) < (25.0 if self.engine else 3.0)
+
+    def story_loop(self):
+        """VITA_STORY_COMPLETE: história concluída no jogo aberto (tools/game_story.py).
+
+        Desativa conteúdos de missão e os tira da lista ativa a cada STORY_EVERY s, porque o grafo de
+        história continua rodando; libera todos os unlocks na primeira passada e a cada STORY_UNLOCK_EVERY s.
+        O save com a história concluída (tools/story_save.py) é o que garante que nada começa."""
+        from game_story import Story
+        story, first, unlock_at, seen = Story(self.g), True, 0.0, set()
+        while not self.stop.is_set():
+            try:
+                now = time.monotonic()
+                r = story.complete(unlock=now >= unlock_at)
+                if r["unlocked"]:
+                    unlock_at = now + STORY_UNLOCK_EVERY
+                if first or r["deactivated"] or r["dropped"] or r["unlocked"]:
+                    log(kind="story_applied" if first else "story_enforced", **r)
+                first = False
+                running = set(r["running"]) - seen
+                if running:
+                    seen |= running
+                    log(kind="story_mission_running", missions=sorted(running))
+            except OSError as e:
+                log(kind="story_error", error=str(e))
+            self.stop.wait(STORY_EVERY)
 
     def clear_wanted(self):
         """Zera o nível de procurado ao chegar ao respawn; a falha não invalida o teleporte."""
@@ -904,6 +932,9 @@ class Bridge:
                 dx, dy = getattr(self.a, "airport_offset", None) or (0.0, 0.0)
                 self.airport = (q["position"]["x"] + dx, q["position"]["y"] + dy, q["position"]["z"], q["heading"])
             log(kind="welcome", player=self.local_id, room=w["room"], engine_airport=self.airport)
+            if w.get("story") == "completed" and self.story_thread is None:
+                self.story_thread = threading.Thread(target=self.story_loop, daemon=True)
+                self.story_thread.start()
 
             # Presença: ped local observado e, com aeroporto configurado, posicionado e conferido.
             deadline = time.time() + 120

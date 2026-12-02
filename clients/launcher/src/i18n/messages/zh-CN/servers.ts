@@ -52,6 +52,8 @@ export default {
     offline: "服务器离线。",
     closed: "这是私有服务器。",
     entry_point: "该服务器在游戏中没有到达点，因此无法进入。",
+    restart_required: "请先关闭游戏：该服务器让所有人从它自己的存档开始。",
+    start_save: "无法获取该服务器的初始存档，请重试。",
     game_exited: "游戏已关闭。",
     runtime_unsupported: "此项目或游戏版本无法与 VITA 配合使用。",
     unauthorized: "服务器已不再开放。",

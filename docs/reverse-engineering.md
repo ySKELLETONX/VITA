@@ -503,3 +503,37 @@ Build `e95020b2…`, `tools/game_prompts.py`. `_UI_PROMPT_REGISTER_BEGIN` exige 
 `tools/game_blips.py`. `0xc1c150(gerente 0xc1a840, joaat do estilo, posição)`, com posição de `0x20` bytes (vtable `0x66e0090`, `0x168` em `+8`, vetor em `+0x10`); id em `+0x140`; ícone `0xc1ba00`, nome `0xc1b770` com objeto de `0x375e010`, retirada `0x1f13d0(gerente, id)`. Mover e escala pelos handlers `0x44c28c0` e `0x44bce30`. `BLIP_ADD_*` exige a thread de script.
 
 - **Medido.** No radar: `friendly`, `objective`, `companion`, `mission`, `neutral`; `enemy` não apareceu; `cop` e `personal_vehicle` não foram vistos. Ícones `blip_car`, `blip_taxi`, `blip_helicopter`; nome inexistente não derrubou. Nome livre lido no mapa de pausa; mover e remover conferidos. A escala foi chamada, mas não medida.
+
+## História concluída (02/12/2026)
+
+Pedido do operador: todos os jogadores com o jogo "zerado", sem missões e com tudo liberado, ligado por `VITA_STORY_COMPLETE=1` no servidor. Build `e95020b2…08993`, cliente VIctory-Neo, perfil isolado `vita-runtime\neo-story`. Artefatos em `vita-runtime\analysis\story-*`.
+
+**Código de terceiros usado.** O codec dos saves é do ViceForge ([jessy-lua/gta_vi_save_editor](https://github.com/jessy-lua/gta_vi_save_editor), MIT, commit `68fa682`): proteção, LZ4, JSAV e assinatura de 32 bytes. Ele fica clonado fora do repositório (`VITA_SAVE_CODEC`), porque as tabelas dele derivam do executável. O dicionário `hash-names.json` do mesmo projeto deu nome aos blocos (`ScriptFlow`, `ScriptGameCompletion`, `Discovery`, `FlagState` e outros). O `script_hashes.tsv` do [scripthook-vi](https://github.com/modpapi/scripthook-vi) (CC BY 4.0, `505c54a`) nomeou `unlock_flow_story000_story_complete` (`0xca39875f`, joaat conferido). O NeonTide (GPL-3.0) só foi lido: as 837 células de névoa do mapa não têm nomes publicados, e nada dele foi copiado.
+
+**Ida e volta offline.** O seed pós-prólogo foi decifrado e verificado pelo trailer, depois lacrado de novo sem mudança. O lacre usa outra compressão (255.472 contra 262.640 bytes) e o jogo carregou o resultado direto no mundo livre. Com isso, os saves são editados offline, sem o gancho Frida do LZ4 (`patch_jsav_live.py`).
+
+**Liberações (unlocks).** As natives `UNLOCK_IS_UNLOCKED` (`0x44cb870`), `UNLOCK_IS_VISIBLE`, `_UNLOCK_IS_NEW` e `_UNLOCK_IS_LOOTABLE` chamam `0x93e920(gerente, hash, bit)`. Essa função testa um bit do byte de estado achado por `0x93e950`. Gerente: ponteiro em RVA `0xa922f90`; `+0` capacidade (potência de 2); `+8` entradas de 16 bytes `{u32 hash, _, u64 → estado}`; trava em `+0x28`. Bits: 1 novo, 2 liberado, 4 visível, 0x10 coletável; o 8 aparece em itens já obtidos e não foi identificado. O save guarda 1.608 itens em `6df5d2cf` (`UnlockItemHashArray` + `UnlockItemPackedDataArray`, 4 bits por item). Em memória há 28.028 entradas, 24.893 delas liberadas no seed.
+
+**Estado dos conteúdos em memória.** A carga do bloco `Discovery` (`0x2f6b420`) procura cada `FlagState` com `0x1522d20` e faz OR em `objeto+0x10`. Tabela no estilo Swiss table: grupos em RVA `0x9e25078`, quantidade de grupos em `0x9e25070`; grupo de `0xd10` bytes = 16 de controle (bit 7 = livre) + 16 slots de `0xd0`; hash em `slot+0`, flags em `slot+0x18`. Há 3.569 conteúdos, 291 deles de missão. Flags no seed: 321 em andamento (Gear Up, com_kbos_colat, com_kbos_shop), 256 disponível (Just a Scratch), 128 concluída (int_chase) e 0 nunca vista.
+
+**Tipos de conteúdo.** O tipo é o `u32` em registro+`0x1c` da tabela de recursos `0xa922c08`. Missão: `303b6e25` história (104), `cbde051f` objetivos (102), `98eb7fe1` contato (37), `9258e032` histórias paralelas (120), `042879f4` eventos de rua (1.212), `aef8ab2c` tarefas de chegada (46). Atividades (`3e163046`), corridas, imóveis e colecionáveis não são desativados. Os ids e os nós do grafo ficam em `tools/story_data_e95020b2.json`.
+
+**Edição do save, por variante** (5 boots; `story-A` a `story-D` e `story-final`):
+
+| Variante | Mudança | Resultado |
+|---|---|---|
+| A | `ScriptFlow.IsRunning=false` + 104 missões em `ScriptGameCompletion` | Carregou e o personagem anda. As duas threads `71bd9cf7` sumiram, mas os 3 conteúdos seguiram ativos. |
+| B | A + sem nós de missão (`774944e5`) no fluxo + liberações + sem objetivos ativos | `story_complete`=6; 26.287 liberadas. Os 3 conteúdos seguiram ativos. |
+| C | B + conteúdos de missão fora de `Discovered`/`DiscoveryOrder`, `FlagState` 128 e `948aee30` vazio | Restou `com_kbos_colat`, mantido pelo nó de fluxo `be16ef50`. |
+| D (`tools/story_save.py`) | C + sem os nós de fluxo ligados a conteúdo de missão | Nenhuma missão e nenhum conteúdo ativo. Em `story-final`, durante 5 minutos: `running` e `active` vazios, flags de missão só 0/128, `story_complete`=6. |
+
+**No jogo aberto** (`tools/game_story.py`, usado pela ponte). Com o seed normal, `--complete` passou as flags 321→129 e 256→128, tirou os 3 conteúdos da lista ativa (`0x9e25444`) e liberou 3.145 entradas. Em 60 s nada voltou, e o jogo seguiu estável. Ponta a ponta (`story-e2e`): um servidor temporário com `VITA_STORY_COMPLETE=1` publicou `server.story` e `welcome.story`. A ponte registrou `story_applied`, com 4 desativados, 3 tirados da lista e 3.145 liberados.
+
+**Limites.**
+- O grafo de história continua rodando no jogo aberto. O fluxo é estrutura nativa: os nós ativos não estão nas globais de script, e o ponto em memória de `IsRunning` não foi achado. Por isso a ponte repete a desativação a cada 5 s, e o que garante que nada começa é o save.
+- Uma missão já iniciada não é interrompida: a ponte só registra `story_mission_running`.
+- Não foi observado se a flag 128 sozinha impede o marcador de missão no mapa. Também não foi visto o que acontece ao chegar ao local de uma missão com o save normal.
+- O título do save no menu é texto livre ("VITA - Historia concluida", 100%). A porcentagem calculada pelo jogo após salvar não foi conferida.
+- Névoa do mapa: as 837 células são hashes sem nome publicado, e a busca na memória não terminou. O mapa continua com a névoa do seed.
+- O bit 8 das liberações e as flags 512/1024 não foram identificados.
+- **Nascer no aeroporto pelo save não funcionou** (3 boots, `seed-vita-aeroporto` e `seed-spawn-test`). Foram gravados `PlayerPed.Position`, `ScriptInitialSpawn.LastSavePosition`, `SourceContent`/`TargetContent` zerados e a flag `6bc7b5af` de `InitialSpawnSaveData`; mesmo assim, o personagem nasceu no parapeito (`-2355.6, -5523.9`). São os únicos blocos com essa coordenada. O ponto provavelmente vem da casa onde o seed foi salvo, mas a causa não foi achada. A chegada continua pelo teleporte da ponte. O experimento antigo `exp16`, que nasceu em `(0,0,1)`, partia do save do prólogo, e não deste seed.

@@ -49,6 +49,8 @@ export default {
     offline: "The server is offline.",
     closed: "This server is private.",
     entry_point: "This server has no arrival point in the game, so nobody can enter it.",
+    restart_required: "Close the game first: this server starts everyone from its own save.",
+    start_save: "Could not get this server’s start save. Try again.",
     game_exited: "The game closed.",
     runtime_unsupported: "This project or game version does not work with VITA.",
     unauthorized: "The server is no longer open.",

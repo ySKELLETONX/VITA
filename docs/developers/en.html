@@ -749,6 +749,8 @@ public sealed class Visits : IAsyncGamemode
             <tr><td><code>VITA_MAX_SPEED</code></td><td><code>120</code></td><td>1 to 2000 units per second</td></tr>
             <tr><td><code>VITA_WORLD_FILE</code></td><td>—</td><td>JSON file with the rooms’ initial <a href="#mundo-compartilhado">world</a></td></tr>
             <tr><td><code>VITA_STREAM_RADIUS</code></td><td><code>0</code></td><td>0 turns it off, or 50 to 20000 units</td></tr>
+            <tr><td><code>VITA_STORY_COMPLETE</code></td><td><code>0</code></td><td>1 = story finished for everyone: no missions, everything unlocked. Sent in <code>server.story</code> and the <code>welcome</code>; the bridge applies it in the game</td></tr>
+            <tr><td><code>VITA_START_SAVE</code></td><td>—</td><td>Saves folder every player starts from (<code>tools/story_save.py</code>); served at <code>/v1/start-save</code>, and the launcher never uses the player's own saves</td></tr>
             <tr><td><code>VITA_SCRIPT_MEMORY_MB</code></td><td><code>1024</code></td><td>Windows: memory of the script and the processes it starts; 0 turns it off</td></tr>
             <tr><td><code>VITA_SCRIPT_CPU_PERCENT</code></td><td>off</td><td>Windows: 1 to 100</td></tr>
             <tr><td><code>VITA_CSHARP_MODE</code></td><td><code>private</code></td><td>Runner: <code>private</code> or <code>freeroam</code></td></tr>

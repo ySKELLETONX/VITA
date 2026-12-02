@@ -12,6 +12,7 @@
 #include "platform.hpp"
 #include "limits.hpp"
 #include "sha256.hpp"
+#include "start_save.hpp"
 #include "../scripting/bridge.hpp"
 
 #include <algorithm>
@@ -144,6 +145,8 @@ struct App : std::enable_shared_from_this<App> {
     std::chrono::minutes backup_every{0};
     std::size_t backup_keep = 7;
     bool open = false;                  // VITA_PUBLIC=1: an empty token is accepted in the lobby
+    bool story_complete = false;        // VITA_STORY_COMPLETE=1: clients play with the story finished, no missions
+    std::string start_save, start_save_sha256;  // VITA_START_SAVE: packed saves every player starts from
     std::string server_name = "VITA", server_description, lobby = "amigos";
     std::shared_ptr<vita::Announcer> announcer;  // VITA_DIRECTORY_URL
     std::chrono::milliseconds ready_timeout{300000};
@@ -180,7 +183,9 @@ struct App : std::enable_shared_from_this<App> {
         auto [players, rooms] = world.counts();
         return {{"project", "VITA"}, {"protocol", 4}, {"protocols", {4, 5, 6, 7, 8}}, {"tick_hz", 20}, {"players", players}, {"rooms", rooms},
             {"server", {{"name", server_name}, {"description", server_description}, {"open", open}, {"accounts", accounts == Accounts::off ? "off" : accounts == Accounts::optional ? "optional" : "required"},
-                {"lobby", lobby}, {"lobby_players", world.visible_in_room(lobby)}, {"max_players", room_capacity}}},
+                {"lobby", lobby}, {"lobby_players", world.visible_in_room(lobby)}, {"max_players", room_capacity},
+                {"story", story_complete ? "completed" : "game"},
+                {"start_save", start_save.empty() ? json(nullptr) : json{{"sha256", start_save_sha256}, {"bytes", start_save.size()}}}}},
             {"storage", storage.kind()}, {"game_adapter", "not_implemented"},
             {"network", {{"rooms", true}, {"per_connection_ids", true}, {"join_leave_events", true},
                 {"ready_handshake", true}, {"ready_timeout_ms", ready_timeout.count()}, {"respawn", "server_authoritative_simulation"},
@@ -559,6 +564,8 @@ void Session::reserve_join(std::string name) {
                 const auto& airport = self->app->world.engine_airport();
                 welcome["engine_respawn_point"] = airport ? json{{"destination", "airport"}, {"coordinate_space", "engine"},
                     {"pose", vita::pose_json(*airport)}} : json(nullptr);
+                // VITA_STORY_COMPLETE: the bridge applies it in the game (tools/game_story.py); "game" leaves the save alone.
+                welcome["story"] = self->app->story_complete ? "completed" : "game";
             }
             self->queue(std::move(welcome));
             self->admitting = false;
@@ -705,6 +712,9 @@ struct HttpConnection : std::enable_shared_from_this<HttpConnection> {
             if (request.target() == "/healthz") { status = http::status::ok; body = "ok"; }
             else if (request.target() == "/readyz") { status = app->storage.ready() ? http::status::ok : http::status::service_unavailable; }
             else if (request.target() == "/v1/status") { status = http::status::ok; body = app->status().dump(); content_type = "application/json"; }
+            else if (request.target() == "/v1/start-save" && !app->start_save.empty()) {
+                status = http::status::ok; body = app->start_save; content_type = "application/octet-stream";
+            }
         }
         if (request.target().starts_with("/v1/admin/") || request.target() == "/v1/metrics") {
             const std::string bearer = "Bearer ", given(request[http::field::authorization]);
@@ -961,6 +971,13 @@ int main() {
                     (*it)["token"].get<std::string>().size() < 24) throw std::runtime_error("VITA_ROOMS_FILE: room " + it.key() + " needs a token of 24+ characters");
                 app->room_tokens[it.key()] = (*it)["token"].get<std::string>();
             }
+        }
+        const auto story = env("VITA_STORY_COMPLETE", "0");
+        if (story != "0" && story != "1") throw std::runtime_error("VITA_STORY_COMPLETE must be 0 or 1");
+        app->story_complete = story == "1";
+        if (const auto folder = env("VITA_START_SAVE"); !folder.empty()) {
+            app->start_save = vita::pack_start_save(vita::platform::path(folder));
+            app->start_save_sha256 = vita::sha256_hex(app->start_save);
         }
         app->trust_proxy = env("VITA_TRUST_PROXY", "0") == "1";
         app->limits.configure(std::stoul(env("VITA_MAX_PER_IP", "16")), std::stoul(env("VITA_JOINS_PER_MINUTE", "40")),

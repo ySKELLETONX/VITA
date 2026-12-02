@@ -166,7 +166,22 @@ Hora, clima, densidade, polícia, objetos e entidades da sala, com um dono por e
 
 ## Entrada aberta, diretório e launcher
 
-Com `VITA_PUBLIC=1`, um `join` com `token` vazio é aceito **somente** na sala `VITA_LOBBY`; em outra sala, ou com token errado, a resposta continua `unauthorized`. O formato do `join` não muda. Com `VITA_PUBLIC=0` (padrão) o token é sempre exigido. `/v1/status` publica `server`: `name`, `description`, `open`, `lobby`, `lobby_players` e `max_players`.
+Com `VITA_PUBLIC=1`, um `join` com `token` vazio é aceito **somente** na sala `VITA_LOBBY`; em outra sala, ou com token errado, a resposta continua `unauthorized`. O formato do `join` não muda. Com `VITA_PUBLIC=0` (padrão) o token é sempre exigido. `/v1/status` publica `server`: `name`, `description`, `open`, `lobby`, `lobby_players`, `max_players`, `story` e `start_save`.
+
+## História concluída (`VITA_STORY_COMPLETE`)
+
+`VITA_STORY_COMPLETE=1` (padrão `0`) põe todos os jogadores com a história concluída: sem missões e com tudo liberado. O servidor só anuncia o modo: `server.story` em `/v1/status` e `story` no `welcome` v5+ valem `"completed"` ou `"game"`. O `welcome` v4 não muda, e um valor diferente de `0`/`1` impede o servidor de iniciar. Quem aplica no jogo é o cliente:
+
+- antes de abrir o jogo, `Start-VitaNeo.ps1`/`Start-TwoClients.ps1` (`-Story auto`, o padrão) consultam o servidor e usam o seed com a história concluída. Se ele não existir, `tools/story_save.py` o gera a partir do seed pós-prólogo, com o codec do ViceForge (`VITA_SAVE_CODEC`);
+- com o jogo aberto, a ponte vê `story:"completed"` no `welcome` e roda `tools/game_story.py` a cada 5 s. Ela desativa conteúdos de missão, os tira da lista ativa e libera os unlocks. Isso também vale para quem entra pelo launcher com o próprio save. Uma missão já em andamento não é interrompida, só registrada (`story_mission_running`).
+
+### Save inicial do servidor (`VITA_START_SAVE`)
+
+`VITA_START_SAVE=<pasta saves>` faz o servidor publicar o save de onde todo jogador começa. Normalmente é a pasta que `tools/story_save.py` gera: história concluída, sem missões e tudo liberado. Na partida, o servidor empacota a pasta e responde em `GET /v1/start-save`. O formato é `"VITASAVE"`, `u32` versão 1, `u32` quantidade e, por arquivo, `u16` tamanho do caminho, caminho relativo com `/`, `u32` tamanho e bytes; os nomes aceitos usam só `[A-Za-z0-9._~-]`, com até 256 arquivos e 32 MiB. `/v1/status` anuncia `server.start_save = {sha256, bytes}`, ou `null`.
+
+O launcher não usa o save do jogador num servidor desses. Ao entrar, ele baixa o pacote, confere tamanho e SHA-256, monta um perfil novo em `%LOCALAPPDATA%\VITA Launcher\vita-profiles\<sha>` e abre o jogo com `VICTORY_DATA_DIR` apontando para ele. Se o jogo já estiver aberto, recusa com `restart_required`, porque esse jogo carregou o save do próprio jogador. O perfil é recriado a cada entrada: o progresso local não volta na próxima sessão. A chegada ao aeroporto continua pela ponte (`VITA_AIRPORT_ENGINE`), porque o jogo ignora a posição gravada no save (veja engenharia reversa).
+
+`native/client` (`Roster::story_completed`) e o cliente de diagnóstico aceitam o campo. Evidência e limites: [engenharia reversa](reverse-engineering.md#história-concluída-02122026).
 
 Com `VITA_DIRECTORY_URL`, o servidor envia `POST /v1/announce` com a porta a cada 30 s. O diretório consulta `/v1/status` no IP de quem anunciou e guarda a resposta; a entrada expira 90 s após o último anúncio válido. Limites: 1000 servidores, 8 por IP, 30 anúncios por minuto por IP e 32 verificações simultâneas. O `address` enviado pelo servidor só é usado com `VITA_DIRECTORY_TRUST_ADDRESS=1`, em rede privada.
 

@@ -21,6 +21,8 @@ param(
     [string]$Room = 'amigos',
     [string]$Exe,        # padrao: VITA_GAME_EXE
     [string]$Seed,       # padrao: VITA_RUNTIME\seed-pos-prologo\saves
+    [ValidateSet('auto', 'game', 'completed')]
+    [string]$Story = 'auto',  # auto: segue VITA_STORY_COMPLETE do servidor (seed com a historia concluida)
     [string]$Launcher,   # padrao: %LOCALAPPDATA%\VILauncher
     [int]$Fps = 60,
     [int]$AttachPid = 0,
@@ -41,6 +43,8 @@ $Launcher = Get-VitaPath 'VITA_VILAUNCHER' $Launcher "$env:LOCALAPPDATA\VILaunch
 if (-not $AttachPid) {
     $Exe = Get-VitaPath 'VITA_GAME_EXE' $Exe -MustExist
     $Seed = Get-VitaPath 'VITA_SEED' $Seed "$runtime\seed-pos-prologo\saves" -MustExist
+    if ($NoBridge -and $Story -eq 'auto') { $Story = 'game' }
+    $Seed = Get-VitaStorySeed -Seed $Seed -Runtime $runtime -Story $Story
 }
 $build = 'KyleS98_VIctory-Neo'
 $victory = "$Launcher\target\$build\release\victory.exe"
@@ -97,13 +101,17 @@ if ($AttachPid) {
     }
     Write-Host "Jogo iniciado (PID $id). Esperando o mundo..."
     $start = Get-Date
+    $last = $null
     while ($true) {
         Start-Sleep 5
         if (-not (Get-Process -Id $id -ErrorAction SilentlyContinue)) { throw "O jogo saiu durante o carregamento. Logs: $Root\home\logs" }
         if (((Get-Date) - $start).TotalSeconds -gt 420) { throw 'O mundo nao carregou em 7 minutos; o jogo continua aberto.' }
         $p = Get-PedPos $id
-        # O seed nasce no parapeito, em (-2352.7, -5522.4).
-        if ($p -and [math]::Abs($p[0] + 2352.7) -lt 30 -and [math]::Abs($p[1] + 5522.4) -lt 30) { break }
+        # O seed pos-prologo nasce no parapeito (-2352.7, -5522.4); o da historia concluida, onde o save mandar.
+        # Mundo pronto: duas leituras seguidas do ped local fora da origem e no mesmo lugar.
+        if ($p -and ([math]::Abs($p[0]) + [math]::Abs($p[1])) -gt 100 -and $last -and
+            ([math]::Abs($p[0] - $last[0]) + [math]::Abs($p[1] - $last[1])) -lt 5) { break }
+        $last = $p
     }
     Write-Host "No mundo em $([int]((Get-Date) - $start).TotalSeconds) s."
     Start-Sleep 30   # a cena precisa terminar de carregar

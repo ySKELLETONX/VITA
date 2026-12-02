@@ -85,7 +85,7 @@ class Roster {
   apply(message) {
     if (message.type === 'welcome') {
       const fields = ['type', 'version', 'player_id', 'room', 'tick_hz', 'respawn_point', 'ready_timeout_ms'];
-      if (this.expectedVersion === 5) fields.push('engine_respawn_point');
+      if (this.expectedVersion === 5) fields.push('engine_respawn_point', 'story');
       requireFields(message, fields, 'welcome');
       if (this.localId !== null || message.version !== this.expectedVersion || !uuid(message.player_id) ||
           typeof message.room !== 'string' || !safeInteger(message.tick_hz) ||
@@ -94,6 +94,7 @@ class Roster {
       vec(message.respawn_point.position);
       if (message.respawn_point.destination !== 'airport' || message.respawn_point.coordinate_space !== 'simulation' ||
           message.respawn_point.engine_coordinates_verified !== false) throw new Error('unexpected spawn point');
+      if (this.expectedVersion === 5 && !['game', 'completed'].includes(message.story)) throw new Error('invalid story mode');
       if (this.expectedVersion === 5 && message.engine_respawn_point !== null) {
         requireFields(message.engine_respawn_point, ['destination', 'coordinate_space', 'pose'], 'engine respawn point');
         if (message.engine_respawn_point.destination !== 'airport' ||

@@ -749,6 +749,8 @@ public sealed class Visits : IAsyncGamemode
             <tr><td><code>VITA_MAX_SPEED</code></td><td><code>120</code></td><td>от 1 до 2000 единиц в секунду</td></tr>
             <tr><td><code>VITA_WORLD_FILE</code></td><td>—</td><td>JSON-файл с начальным <a href="#mundo-compartilhado">миром</a> комнат</td></tr>
             <tr><td><code>VITA_STREAM_RADIUS</code></td><td><code>0</code></td><td>0 — выключено, или 50–20000 единиц</td></tr>
+            <tr><td><code>VITA_STORY_COMPLETE</code></td><td><code>0</code></td><td>1 = сюжет пройден у всех: без миссий, всё открыто. Передаётся в <code>server.story</code> и в <code>welcome</code>; мост применяет режим в игре</td></tr>
+            <tr><td><code>VITA_START_SAVE</code></td><td>—</td><td>Папка сохранений, с которой начинают все игроки (<code>tools/story_save.py</code>); отдаётся по <code>/v1/start-save</code>, лаунчер не использует сохранения игрока</td></tr>
             <tr><td><code>VITA_SCRIPT_MEMORY_MB</code></td><td><code>1024</code></td><td>Windows: память скрипта и запущенных им процессов; 0 — выключено</td></tr>
             <tr><td><code>VITA_SCRIPT_CPU_PERCENT</code></td><td>выключено</td><td>Windows: 1–100</td></tr>
             <tr><td><code>VITA_CSHARP_MODE</code></td><td><code>private</code></td><td>Runner: <code>private</code> или <code>freeroam</code></td></tr>

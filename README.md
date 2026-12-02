@@ -81,6 +81,7 @@ Players choose a nickname, see VITA servers and enter one with the project that 
 4. Pick the project and choose **Enter server**. When asked, walk a few steps with your character to connect.
 
 - The launcher only enters open servers (`VITA_PUBLIC=1`) that have an arrival point (`VITA_AIRPORT_ENGINE`). New servers are closed by default.
+- With `VITA_STORY_COMPLETE=1` on the server, everyone plays with the story finished: no missions, everything unlocked. The bridge applies it in the game, and the client scripts use a save made by `tools/story_save.py` ([details](docs/architecture.md#história-concluída-vita_story_complete)). With `VITA_START_SAVE`, the server hands out that save and the launcher opens the game in a profile of its own, never with the player's saves.
 - An open server accepts anyone in its `VITA_LOBBY` room. A nickname stays with the first launcher that uses it, and there are bans and administration ([shared world and operation](docs/shared-world.md), in Portuguese). `ws://` traffic is not encrypted; put `vita-tls.exe` in front for `wss://`.
 - The default server list is local (`http://127.0.0.1:7799`). Change it on the servers page; see [how to host a list](services/directory/README.md).
 - Read the [legal notice](clients/launcher/LEGAL.md) before use: projects are third-party code that runs on your PC.

@@ -4838,7 +4838,10 @@ fn play(
     let project_data = project_data(&p.repo);
     let data = saves::prepare(&project_data, choice)
         .map_err(|error| format!("Could not prepare saves: {error}"))?;
-    if data != project_data {
+    if let Some(server_data) = crate::vita::data_dir_for(&p.repo) {
+        // A VITA server with a start save: the game plays from it, not from the player's saves.
+        c.env("VICTORY_DATA_DIR", server_data);
+    } else if data != project_data {
         c.env("VICTORY_DATA_DIR", data);
     }
     let fullscreen = l.fullscreen;
