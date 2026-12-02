@@ -68,12 +68,14 @@ Servidor → cliente: `world` (`revision`, `settings`, `ambient_host`), `entitie
 | `VITA_MAX_PER_IP`, `VITA_JOINS_PER_MINUTE` | 16, 40 | por endereço; o próprio PC é isento |
 | `VITA_BACKUP_DIR`, `_MINUTES`, `_KEEP` | —, 0, 7 | cópias consistentes do banco com o servidor aberto |
 | `VITA_TRUST_PROXY` | 0 | 1 aceita `X-Forwarded-For` de um proxy neste PC |
+| `VITA_STORY_COMPLETE` | 0 | 1: todos com a história concluída, sem missões e tudo liberado; a ponte aplica no jogo |
+| `VITA_START_SAVE` | — | pasta de saves de onde todos começam (`tools/story_save.py`); o launcher não usa o save do jogador |
 
 O jogador continua só digitando o nickname: o segredo fica em `%APPDATA%\VITA\identity` e cada servidor recebe um valor derivado do próprio endereço. O servidor guarda só o hash. Perdeu o arquivo? O operador libera o nickname (`release`). Banir um nickname também barra os outros nicknames do mesmo segredo, inclusive os já registrados. Com contas desligadas, banir por id bane o IP e banir por nickname é recusado (`accounts_off`); quem apaga o segredo volta como outra pessoa, então combine com o banimento por IP. Dez tokens errados por minuto bloqueiam o endereço.
 
 **TLS:** `vita-tls.exe` (`services/tls`) recebe `wss://` e fala com o servidor em `127.0.0.1`, com `VITA_TRUST_PROXY=1`. Lê o certificado de novo quando o arquivo muda; não expõe administração. É preciso ter um domínio e um certificado. Sem TLS, o segredo do nickname passa em claro.
 
-**Personagens:** `gamemodes/csharp/Characters` guarda lugar, vida e totais por nickname, só de jogadores identificados (`Player.Identified`, `Player.StorageKey`).
+**Personagens:** `gamemodes/csharp/Characters` guarda lugar, vida e totais por nickname, só de jogadores identificados (`Player.Identified`, `Player.StorageKey`). Com `VITA_START_SAVE`, o launcher recria o perfil do jogo a cada entrada, então o progresso que precisa durar fica no servidor, num gamemode como esse. Detalhes do modo em [arquitetura](architecture.md#história-concluída-vita_story_complete).
 
 **Recursos dos scripts (Windows):** `VITA_SCRIPT_MEMORY_MB` (1024, somando descendentes; 0 desliga), `VITA_SCRIPT_CPU_PERCENT` (desligado), prioridade abaixo do normal e até 16 processos. Script que estoura o limite cai e é reiniciado; o servidor continua. Isso contém vazamentos, não ataques: gamemode continua sendo código confiável do operador.
 

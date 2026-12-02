@@ -6,7 +6,7 @@ Este roteiro serve para **repetir e ampliar** os ensaios locais de 29/11/2026. D
 
 1. Confirmar o SHA-256 da build de ambos os clientes em [engenharia reversa](reverse-engineering.md). Conferir no jogo o ponto de entrada pretendido; o terminal `(-2238.23,-650.92,3.16)` foi usado nos ensaios, enquanto `(-2600.9,-122.9)` na pista gerou nível de procurado. Não usar a origem da simulação como coordenada de engine.
 2. Preparar servidor v7 em sala privada, com banco descartável ou modo `memory` e perfis isolados. Definir `VITA_AIRPORT_ENGINE` para o ponto conferido. Registrar configuração sem incluir o token.
-3. Preparar cada cliente com seed pós-prólogo isolado e sair da cena do parapeito por controle do jogo antes do teleporte. O seed `seed-aeroporto` foi observado retornando ao parapeito e não serve para este roteiro.
+3. Preparar cada cliente com seed pós-prólogo isolado e sair da cena do parapeito por controle do jogo antes do teleporte. Com `VITA_STORY_COMPLETE=1` no servidor, `Start-TwoClients.ps1 -Story auto` (padrão) usa o seed com a história concluída (`tools/story_save.py`); ele também nasce no parapeito. O seed `seed-aeroporto` foi observado retornando ao parapeito e não serve para este roteiro.
 4. Registrar os PIDs e a versão local de `tools/vita_bridge.py`; executar uma ponte por PID com `--engine-teleport`, nomes diferentes, mesma sala e token no ambiente local. `scripts/Start-TwoClients.ps1` prepara esse par. Guardar stdout/stderr separados.
 
 ## Passos e critérios
